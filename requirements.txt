@@ -7,3 +7,5 @@ pytest>=7.4.0
 fastapi>=0.100.0
 httpx>=0.25.0
 requests>=2.31.0
+sqlalchemy>=2.0.0
+psycopg[binary]>=3.2.0

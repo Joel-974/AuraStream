@@ -195,6 +195,14 @@ app.include_router(classification_router)
 ```
 
 Available API Endpoints:
-* `GET /api/v1/health`: Checks model loading state and readiness.
-* `POST /api/v1/classify-report`: Classifies a single disaster report and returns prioritized triage decisions.
-* `POST /api/v1/batch-classify`: High-throughput batch classification for multiple incoming reports.
+* `GET /api/v1/health`: Checks model loading state, database status, and readiness.
+* `POST /api/v1/classify-report`: Classifies a single disaster report, persists the report/prediction/decision when PostgreSQL is configured, and returns prioritized triage decisions.
+* `POST /api/v1/batch-classify`: High-throughput batch classification for multiple incoming reports with transactional persistence when PostgreSQL is configured.
+
+---
+
+## 8. PostgreSQL Persistence & Windows Setup
+
+PostgreSQL persistence is implemented in the `database/` module (`config.py`, `models.py`, `session.py`, `repository.py`) and integrated into `classification/ingestion_adapter.py` via FastAPI dependency injection (`Depends(get_decision_repository)`).
+
+See [`docs/database_setup.md`](database_setup.md) for full Windows PostgreSQL installation, environment variable configuration (`.env.example`), schema details, and offline/live test instructions.

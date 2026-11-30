@@ -4,10 +4,12 @@ Integration tests for the Ingestion Adapter FastAPI endpoints.
 
 from fastapi.testclient import TestClient
 from fastapi import FastAPI
-from classification.ingestion_adapter import router
+from classification.ingestion_adapter import get_decision_repository, router
 
 app = FastAPI()
 app.include_router(router)
+# Ensure API integration tests run cleanly without requiring a live PostgreSQL instance
+app.dependency_overrides[get_decision_repository] = lambda: None
 client = TestClient(app)
 
 
