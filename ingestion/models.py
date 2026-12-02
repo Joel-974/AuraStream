@@ -10,11 +10,12 @@ All three tables created in Phase 1:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -52,6 +53,10 @@ class RawReport(Base):
     lat:            Mapped[float | None] = mapped_column(nullable=True)
     lon:            Mapped[float | None] = mapped_column(nullable=True)
     lang:           Mapped[str | None]  = mapped_column(String(16),  nullable=True)
+    author_hash:    Mapped[str | None]  = mapped_column(String(64),  nullable=True)
+    source_url:     Mapped[str | None]  = mapped_column(Text,        nullable=True)
+    event_time:     Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    channel_meta:   Mapped[dict | None] = mapped_column(JSONB,       nullable=True)
     raw_payload:    Mapped[dict]        = mapped_column(JSONB,        nullable=False)
     status:         Mapped[str]         = mapped_column(
                                             Enum("received", "processing", "done", "failed",
@@ -118,3 +123,21 @@ class ExtractedDetails(Base):
                                              default=datetime.utcnow)
 
     report: Mapped["RawReport"] = relationship(back_populates="extractions")
+
+
+class CollectorState(Base):
+    """
+    Persistent cursor and daily budget state for pull-based collectors (e.g. X poller).
+    """
+    __tablename__ = "collector_state"
+
+    collector_name: Mapped[str]             = mapped_column(String(64), primary_key=True)
+    cursor:         Mapped[str | None]      = mapped_column(String(256), nullable=True)
+    last_run_at:    Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    budget_date:    Mapped[date | None]     = mapped_column(Date, nullable=True)
+    items_today:    Mapped[int]             = mapped_column(Integer, nullable=False, default=0)
+    total_items:    Mapped[int]             = mapped_column(Integer, nullable=False, default=0)
+    meta:           Mapped[dict | None]     = mapped_column(JSONB, nullable=True)
+    updated_at:     Mapped[datetime]        = mapped_column(
+        DateTime(timezone=True), nullable=False, default=datetime.utcnow
+    )

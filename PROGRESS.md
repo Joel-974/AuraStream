@@ -10,6 +10,12 @@
 _Teammates depend on `shared/schemas.py` — every change will be listed here._
 
 - **Phase 0:** None.
+- **Phase 1 (`shared/schemas.py` -> `RawReport`, additive optional fields only):**
+  - `author_hash: Optional[str] = None` (SHA-256 of raw author/account/phone ID)
+  - `source_url: Optional[str] = None` (permalink or source URL if available)
+  - `event_time: Optional[datetime] = None` (platform event timestamp if provided)
+  - `channel_meta: Optional[dict[str, Any]] = None` (channel-specific structured metadata, stored as `JSONB`)
+  - Corresponding DB migration `0002` adds these 4 nullable columns to `raw_reports` plus the `collector_state` table (`collector_name`, `cursor`, `last_run_at`, `budget_date`, `items_today`, `total_items`, `meta`, `updated_at`).
 
 ---
 
@@ -67,3 +73,9 @@ _Teammates depend on `shared/schemas.py` — every change will be listed here._
 ---
 
 DONE: `PROGRESS.md` created / verify with `PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream" python -m pytest tests/test_api.py -v` and `tests/test_schemas.py ...` / what's next: Phase 1 (Groundwork: additive `RawReport` fields, migration `0002`, webhook router + signature helpers, shared media downloader, `collector_state` + base collector).
+
+---
+
+## Phase 1 — Groundwork
+
+DONE: `shared/schemas.py`, `ingestion/models.py`, `migrations/versions/0002_multichannel_groundwork.py`, `ingestion/api/routes.py`, `ingestion/api/main.py`, `ingestion/api/signatures.py`, `ingestion/api/webhooks.py`, `ingestion/media.py`, `ingestion/collectors/__init__.py`, `ingestion/collectors/base.py`, `tests/test_groundwork.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m alembic upgrade head; python -m pytest tests/test_groundwork.py tests/test_api.py tests/test_schemas.py tests/test_dataset.py tests/test_decision_engine.py tests/test_predict.py tests/test_api_integration.py -v` (64 passed) / what's next: Phase 2 (X adapter + dry-run poller + Gate 2 check on `data/sample.json` >= 50 tweets).

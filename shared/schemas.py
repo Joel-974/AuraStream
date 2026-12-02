@@ -60,6 +60,10 @@ class RawReport(BaseModel):
     lat:            Optional[float] = None
     lon:            Optional[float] = None
     lang:           Optional[str]  = None
+    author_hash:    Optional[str]  = Field(default=None, description="SHA-256 of raw author/account/phone ID")
+    source_url:     Optional[str]  = Field(default=None, description="Permalink or source URL if available")
+    event_time:     Optional[datetime] = Field(default=None, description="Platform event timestamp if provided")
+    channel_meta:   Optional[dict[str, Any]] = Field(default=None, description="Channel-specific structured metadata")
     raw_payload:    dict[str, Any] = Field(..., description="Full original platform payload as JSONB")
     status:         ReportStatus  = ReportStatus.received
 

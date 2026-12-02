@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 load_dotenv()
 
 from ingestion.api.routes import router
+from ingestion.api.webhooks import router as webhooks_router
 from ingestion.db import get_engine
 from ingestion.logging import setup_structured_logging
 
@@ -49,6 +50,7 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(webhooks_router)
 
 
 if __name__ == "__main__":
