@@ -1,0 +1,69 @@
+# AuraStream Multi-Channel Ingestion Progress
+
+> Branch: `feat/multichannel-ingestion`
+> Companion modules untouched (`classification/`, `models/`, `main.py`, root `requirements.txt`).
+
+---
+
+## Schema Changes (Additive Only)
+
+_Teammates depend on `shared/schemas.py` — every change will be listed here._
+
+- **Phase 0:** None.
+
+---
+
+## Phase 0 — Audit
+
+### What Already Exists
+- **Adapters (`ingestion/adapters/`)**:
+  - `base.py`: `ChannelAdapter` abstract base class (`source` property + `to_raw_report(platform_payload) -> RawReport`).
+  - `telegram.py`: `TelegramAdapter` (`source="telegram"`) handling `text`, `location`, `image`, and `audio`/`voice` with SHA-256 `user_hash`.
+  - `replay_x.py`: `ReplayXAdapter` (`source="x"`) converting CrisisMMD-style dicts from `data/sample.json` (10 tweets) into `RawReport` (`text` / `location` modalities).
+- **Schemas & Database (`shared/schemas.py`, `ingestion/models.py`, `migrations/versions/0001_initial.py`)**:
+  - `RawReport` (`id`, `source`, `source_chat_id`, `source_msg_id`, `user_hash`, `received_at`, `modality`, `text`, `media_path`, `lat`, `lon`, `lang`, `raw_payload`, `status`).
+  - Tables: `raw_reports` (`UNIQUE(source, source_chat_id, source_msg_id)`), `events_outbox`, `extracted_details`.
+- **Ingest API & Rate Limiter (`ingestion/api/`)**:
+  - `routes.py`: `GET /healthz` and `POST /v1/reports` (Pydantic validation, sliding-window rate limit, idempotent `ON CONFLICT DO NOTHING`, atomic outbox write, HTTP 202).
+  - `rate_limiter.py`: `SlidingWindowRateLimiter` keyed by `user:{user_hash}` and `ip:{client_ip}` (`RATE_LIMIT_WINDOW_SECS=60`, `RATE_LIMIT_MAX_REPORTS=10`), with `.reset()` for test isolation.
+- **Worker Pipeline (`ingestion/worker/`)**:
+  - `main.py`, `transcribe.py`, `vision.py`, `extract.py`: Outbox consumer (`SELECT FOR UPDATE SKIP LOCKED`), `ffmpeg`/PyAV 16kHz WAV conversion + `faster-whisper` STT for `audio`, `moondream` VLM for `image`, and Ollama structured JSON extraction (`temp=0.0`).
+- **Scripts & Data**:
+  - `scripts/eval.py`: Evaluates `extract_details` against `data/sample.json` (overall `is_report` accuracy, `incident_type` accuracy, mean/p50/p95 latency).
+  - `scripts/replay.py`: Replays `data/sample.json` via `ReplayXAdapter` to `POST /v1/reports`.
+  - `data/sample.json`: 10 sample tweets (under the 50-tweet target for Phase 2).
+- **Tests (`tests/`)**:
+  - `tests/test_api.py` (5 tests: `healthz`, valid ingest, duplicate idempotency, 422 validation, 429 rate limiting).
+  - `tests/test_worker.py` (5 tests: `extract_details` disaster/non-disaster, full worker lifecycle for text/audio/image; note lines 132 & 191 hardcode `d:/AURA STREAM/aurastream/media/...` paths).
+  - Classification & decision engine suite (`test_schemas.py`, `test_dataset.py`, `test_decision_engine.py`, `test_predict.py`, `test_api_integration.py` — 49 tests).
+
+### What's Missing for Multi-Channel Scope
+- **Phase 1 (Groundwork)**:
+  - Optional `RawReport` fields (`author_hash`, `source_url`, `event_time`, `channel_meta` JSONB) + Alembic migration `0002`.
+  - `/webhooks/{source}` router + signature verification helpers (Meta `X-Hub-Signature-256` & `hub.challenge`, Twilio `X-Twilio-Signature`, generic shared-secret header).
+  - Shared `httpx` media downloader (retries, size limit, auth headers).
+  - `collector_state` table + base pull collector with daily/run budget guard.
+- **Phase 2 (X / Twitter)**:
+  - Upgrade `replay_x.py` into `ingestion/adapters/x.py` + `ingestion/collectors/x_poller.py` (`X_DRY_RUN=true` default; disabled X API v2 recent search poller with `MAX_POSTS_PER_DAY` guard).
+  - Expand `data/sample.json` from 10 to >= 50 CrisisMMD tweets (Gate 2).
+- **Phase 3 (SMS)**:
+  - `/webhooks/sms` accepting Twilio-style form posts and generic JSON (`{from, body, timestamp}`) + SMS adapter.
+  - `scripts/simulate_sms.py` + `data/sms_sample.json` (~20 Kerala/Manglish/non-emergency messages).
+- **Phase 4 (Calls)**:
+  - `/webhooks/call` accepting provider callback (`caller`, `recording_url`, `duration`) and direct audio upload, reusing `transcribe.py`.
+  - `scripts/simulate_call.py` + `data/calls/` audio samples (Gate 3).
+- **Phase 5 (Instagram)**:
+  - `ingestion/adapters/instagram.py` on `/webhooks/instagram` (GET `hub.challenge` + signed POST, ignoring echoes/read receipts) + `scripts/fake_instagram_webhook.py`.
+- **Phase 6 (Cross-channel Eval)**:
+  - `data/labels_template.json` (50 messages across sources, blank labels -> Gate 4) + extend `scripts/eval.py` with per-source accuracy, `is_report` precision/recall, p50/p95 latency.
+- **Phase 7 (Demo + Docs)**:
+  - End-to-end `scripts/demo.py` + `README.md` run steps and Mermaid push-vs-pull architecture diagram.
+
+### Baseline Test Run (Phase 0)
+- `pytest tests/test_schemas.py tests/test_dataset.py tests/test_decision_engine.py tests/test_predict.py tests/test_api_integration.py -v`: **49 passed**.
+- `pytest tests/test_api.py -v`: **5 passed**.
+- `pytest tests/test_worker.py -v`: **5 failed** (`404 Not Found` from `http://127.0.0.1:11434/api/generate` because `GET /api/tags` currently returns `{"models": []}` — Ollama daemon does not have `qwen2.5:1.5b` / `moondream` loaded in its active `OLLAMA_MODELS` directory).
+
+---
+
+DONE: `PROGRESS.md` created / verify with `PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream" python -m pytest tests/test_api.py -v` and `tests/test_schemas.py ...` / what's next: Phase 1 (Groundwork: additive `RawReport` fields, migration `0002`, webhook router + signature helpers, shared media downloader, `collector_state` + base collector).
