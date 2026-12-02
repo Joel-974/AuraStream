@@ -16,6 +16,7 @@ _Teammates depend on `shared/schemas.py` — every change will be listed here._
   - `event_time: Optional[datetime] = None` (platform event timestamp if provided)
   - `channel_meta: Optional[dict[str, Any]] = None` (channel-specific structured metadata, stored as `JSONB`)
   - Corresponding DB migration `0002` adds these 4 nullable columns to `raw_reports` plus the `collector_state` table (`collector_name`, `cursor`, `last_run_at`, `budget_date`, `items_today`, `total_items`, `meta`, `updated_at`).
+- **Phase 2:** None.
 
 ---
 
@@ -79,3 +80,9 @@ DONE: `PROGRESS.md` created / verify with `PYTHONPATH="D:\AURA STREAM\aurastream
 ## Phase 1 — Groundwork
 
 DONE: `shared/schemas.py`, `ingestion/models.py`, `migrations/versions/0002_multichannel_groundwork.py`, `ingestion/api/routes.py`, `ingestion/api/main.py`, `ingestion/api/signatures.py`, `ingestion/api/webhooks.py`, `ingestion/media.py`, `ingestion/collectors/__init__.py`, `ingestion/collectors/base.py`, `tests/test_groundwork.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m alembic upgrade head; python -m pytest tests/test_groundwork.py tests/test_api.py tests/test_schemas.py tests/test_dataset.py tests/test_decision_engine.py tests/test_predict.py tests/test_api_integration.py -v` (64 passed) / what's next: Phase 2 (X adapter + dry-run poller + Gate 2 check on `data/sample.json` >= 50 tweets).
+
+---
+
+## Phase 2 — X Adapter (Dry-Run + Budgeted Poller)
+
+DONE: `ingestion/adapters/x.py`, `ingestion/adapters/replay_x.py`, `ingestion/collectors/x_poller.py`, `tests/test_x_adapter.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` (20 passed) / what's next: GATE 2 (`data/sample.json` has 10 tweets < 50; expand with CrisisMMD tweets before Phase 3 SMS).
