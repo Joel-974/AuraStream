@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from ingestion.adapters.base import ChannelAdapter
+from ingestion.adapters.sms import SmsAdapter
 from ingestion.api.rate_limiter import check_rate_limit
 from ingestion.api.routes import ReportResponse, persist_raw_report
 from ingestion.api.signatures import (
@@ -34,7 +35,7 @@ from shared.schemas import RawReport
 logger = logging.getLogger("aurastream.api.webhooks")
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
-SignatureScheme = Literal["meta", "twilio", "shared_secret", "none"]
+SignatureScheme = Literal["meta", "twilio", "shared_secret", "twilio_or_shared_secret", "none"]
 
 WebhookHandler = Callable[
     [Request, bytes, dict[str, Any]],
@@ -113,7 +114,7 @@ def _verify_request_signature(
         return
 
     secret = _get_secret(spec.secret_env)
-    if not secret:
+    if not secret and spec.scheme != "twilio_or_shared_secret":
         if spec.allow_unsigned_when_unconfigured:
             return
         raise HTTPException(
@@ -145,6 +146,29 @@ def _verify_request_signature(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail=f"Invalid or missing {spec.secret_header} header.",
             )
+    elif spec.scheme == "twilio_or_shared_secret":
+        content_type = (request.headers.get("content-type") or "").lower()
+        is_form = "application/x-www-form-urlencoded" in content_type
+        if is_form or request.headers.get("X-Twilio-Signature"):
+            twilio_token = _get_secret("TWILIO_AUTH_TOKEN")
+            if twilio_token:
+                sig = request.headers.get("X-Twilio-Signature")
+                params = parsed_payload if is_form else None
+                url = reconstruct_request_url(request)
+                if not verify_twilio_signature(url, params, sig, twilio_token):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Invalid Twilio X-Twilio-Signature signature.",
+                    )
+        else:
+            sms_secret = _get_secret(spec.secret_env)
+            if sms_secret:
+                provided = request.headers.get(spec.secret_header)
+                if not verify_shared_secret(provided, sms_secret):
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail=f"Invalid or missing {spec.secret_header} header.",
+                    )
 
 
 @router.get("/{source}")
@@ -216,3 +240,18 @@ async def receive_webhook(source: str, request: Request):
         "count": len(responses),
         "reports": [r.model_dump(mode="json") for r in responses],
     }
+
+
+# ---------------------------------------------------------------------------
+# Built-in channel registrations
+# ---------------------------------------------------------------------------
+
+register_webhook(
+    WebhookSpec(
+        source="sms",
+        scheme="twilio_or_shared_secret",
+        secret_env="SMS_WEBHOOK_SECRET",
+        allow_unsigned_when_unconfigured=True,
+        adapter=SmsAdapter(),
+    )
+)

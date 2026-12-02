@@ -1,0 +1,182 @@
+[
+  {
+    "message_id": "sms_kl_001",
+    "from": "+919000000101",
+    "body": "Heavy flooding near Aluva market! Water entered ground floor shops, 6 people stranded on terrace.",
+    "timestamp": "2026-12-02T06:15:00Z",
+    "lang": "en",
+    "label": "flood",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_002",
+    "from": "+919000000102",
+    "body": "Chettan, Chalakudy puzha karakaviyunnu! Veettil vellam keri, 4 per trapped aanu, rescue boat pettennu ayakkane.",
+    "timestamp": "2026-12-02T06:22:00Z",
+    "lang": "ml-Latn",
+    "label": "flood",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_003",
+    "from": "+919000000103",
+    "body": "Wayanad Mundakkai roadil valiya mannu idichil undayi. 3 veedukal manninu adiyil aayi, ambulance venam!",
+    "timestamp": "2026-12-02T06:30:00Z",
+    "lang": "ml-Latn",
+    "label": "landslide",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_004",
+    "from": "+919000000104",
+    "body": "Landslide blocked NH-85 near Adimali after overnight rain. Several tourist buses stuck on the ghat road.",
+    "timestamp": "2026-12-02T06:40:00Z",
+    "lang": "en",
+    "label": "landslide",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_005",
+    "from": "+919000000105",
+    "body": "Ernakulam South railway station aduthu oru godownil theepidutham. Smoke nirayunnu, fire force varanam.",
+    "timestamp": "2026-12-02T06:55:00Z",
+    "lang": "ml-Latn",
+    "label": "fire",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_006",
+    "from": "+919000000106",
+    "body": "Major KSRTC bus and lorry collision on NH-66 near Cherthala bypass. 5 passengers injured, need ambulance immediately.",
+    "timestamp": "2026-12-02T07:05:00Z",
+    "lang": "en",
+    "label": "accident",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_007",
+    "from": "+919000000107",
+    "body": "Old two-storey commercial building collapsed near Kozhikode Palayam market. People feared trapped under concrete.",
+    "timestamp": "2026-12-02T07:12:00Z",
+    "lang": "en",
+    "label": "building_collapse",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_008",
+    "from": "+919000000108",
+    "body": "Kuttanad Kavalam ward 4 il pregnant lady ku urgent medical help venam, road motham vellathil aanu.",
+    "timestamp": "2026-12-02T07:20:00Z",
+    "lang": "ml-Latn",
+    "label": "medical",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_009",
+    "from": "+919000000109",
+    "body": "Electric transformer sparked and caught fire opposite Thrissur Swaraj Round. Sparks falling near bus stop.",
+    "timestamp": "2026-12-02T07:28:00Z",
+    "lang": "en",
+    "label": "fire",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_010",
+    "from": "+919000000110",
+    "body": "Periyar dam shutters thurakkunnathinal Kalady bridge aduthulla veedukalil vellam kerunnu. Evacuation support please.",
+    "timestamp": "2026-12-02T07:35:00Z",
+    "lang": "ml-Latn",
+    "label": "flood",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_011",
+    "from": "+919000000111",
+    "body": "Munnar Gap Road il maram veenu traffic block aayi. Oru car damage aayi, driver injured aanu.",
+    "timestamp": "2026-12-02T07:42:00Z",
+    "lang": "ml-Latn",
+    "label": "accident",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_012",
+    "from": "+919000000112",
+    "body": "Wall of government school compound collapsed near Kottayam Thirunakkara due to waterlogging. No kids inside.",
+    "timestamp": "2026-12-02T07:50:00Z",
+    "lang": "en",
+    "label": "building_collapse",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_013",
+    "from": "+919000000113",
+    "body": "Elderly patient having severe chest pain at Fort Kochi relief camp, road flooded, need boat ambulance.",
+    "timestamp": "2026-12-02T08:02:00Z",
+    "lang": "en",
+    "label": "medical",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_014",
+    "from": "+919000000114",
+    "body": "Power lines snapped across waterlogged street in Kakkanad InfoPark phase 2, live wire sparking in puddle!",
+    "timestamp": "2026-12-02T08:10:00Z",
+    "lang": "en",
+    "label": "other",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_015",
+    "from": "+919000000115",
+    "body": "Idukki Cheruthoni townil mazha kurachu ninnu, ippo ellaarum safe aanu. Chaya kudikkan irunnathaa.",
+    "timestamp": "2026-12-02T08:20:00Z",
+    "lang": "ml-Latn",
+    "label": "none",
+    "is_report": false
+  },
+  {
+    "message_id": "sms_kl_016",
+    "from": "+919000000116",
+    "body": "Good morning! Your broadband bill of Rs 799 is due on 10 Dec. Pay online to avoid late fee.",
+    "timestamp": "2026-12-02T08:25:00Z",
+    "lang": "en",
+    "label": "none",
+    "is_report": false
+  },
+  {
+    "message_id": "sms_kl_017",
+    "from": "+919000000117",
+    "body": "Bro class cancel aayo? Mazha karanam college bus late aanennu thonunnu, canteen il kaanam.",
+    "timestamp": "2026-12-02T08:30:00Z",
+    "lang": "ml-Latn",
+    "label": "none",
+    "is_report": false
+  },
+  {
+    "message_id": "sms_kl_018",
+    "from": "+919000000118",
+    "body": "Heading to Lulu Mall Kochi for lunch with cousins, traffic is mild near Edappally.",
+    "timestamp": "2026-12-02T08:40:00Z",
+    "lang": "en",
+    "label": "none",
+    "is_report": false
+  },
+  {
+    "message_id": "sms_kl_019",
+    "from": "+919000000119",
+    "body": "Pampa river rising fast near Ranni town bridge, shops shutting down and water touching road level.",
+    "timestamp": "2026-12-02T08:50:00Z",
+    "lang": "en",
+    "label": "flood",
+    "is_report": true
+  },
+  {
+    "message_id": "sms_kl_020",
+    "from": "+919000000120",
+    "body": "Test SMS ok, parcel delivered at Trivandrum Technopark gate 1. Thanks!",
+    "timestamp": "2026-12-02T09:00:00Z",
+    "lang": "en",
+    "label": "none",
+    "is_report": false
+  }
+]
