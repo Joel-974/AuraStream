@@ -19,6 +19,7 @@ _Teammates depend on `shared/schemas.py` — every change will be listed here._
 - **Phase 2:** None.
 - **Phase 3:** None.
 - **Phase 4:** None.
+- **Phase 5:** None.
 
 ---
 
@@ -99,4 +100,12 @@ DONE: `ingestion/adapters/sms.py`, `ingestion/api/webhooks.py`, `data/sms_sample
 
 ## Phase 4 — Calls Channel
 
-DONE: `ingestion/adapters/call.py`, `ingestion/api/webhooks.py`, `scripts/simulate_call.py`, `tests/test_call_adapter.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` (29 passed) / what's next: GATE 3 (`data/calls/` has 0 audio files < 5; waiting for 5 recorded call clips or explicit TTS approval before Phase 5 Instagram).
+DONE: `ingestion/adapters/call.py`, `ingestion/api/webhooks.py`, `scripts/simulate_call.py`, `tests/test_call_adapter.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` (29 passed) / what's next: Phase 5 (Instagram simulated webhook).
+
+> **GATE 3 — PENDING:** `data/calls/` currently has 0 audio files (< 5). Deferred per user instruction; call audio clips are required **before Phase 6 and Phase 7**.
+
+---
+
+## Phase 5 — Instagram Channel (Simulated)
+
+DONE: `ingestion/adapters/instagram.py`, `ingestion/api/webhooks.py`, `scripts/fake_instagram_webhook.py`, `tests/test_instagram_adapter.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_instagram_adapter.py tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` (31 passed) / what's next: **BLOCKED ON GATE 3 (PENDING)** — add >= 5 audio files to `data/calls/` (or approve synthetic TTS) before starting Phase 6 (Cross-channel eval) and Phase 7 (Demo + docs).

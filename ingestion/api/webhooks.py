@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from ingestion.adapters.base import ChannelAdapter
 from ingestion.adapters.call import CallAdapter
+from ingestion.adapters.instagram import InstagramAdapter
 from ingestion.adapters.sms import SmsAdapter
 from ingestion.api.rate_limiter import check_rate_limit
 from ingestion.api.routes import ReportResponse, persist_raw_report
@@ -37,7 +38,7 @@ from ingestion.api.signatures import (
 )
 from ingestion.db import get_session
 from ingestion.media import MediaDownloadError, MediaTooLargeError, download_media
-from shared.schemas import RawReport
+from shared.schemas import Modality, RawReport
 
 logger = logging.getLogger("aurastream.api.webhooks")
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
@@ -168,6 +169,8 @@ def _verify_request_signature(
         return
 
     secret = _get_secret(spec.secret_env)
+    if not secret and spec.scheme == "meta":
+        secret = _get_secret("META_APP_SECRET")
     if not secret and spec.scheme != "twilio_or_shared_secret":
         if spec.allow_unsigned_when_unconfigured:
             return
@@ -301,12 +304,68 @@ async def receive_webhook(source: str, request: Request):
 # ---------------------------------------------------------------------------
 
 _call_adapter = CallAdapter()
+_instagram_adapter = InstagramAdapter()
 
 
 def _media_audio_dir() -> Path:
     path = Path(os.environ.get("MEDIA_AUDIO_DIR", "media/audio"))
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def _media_images_dir() -> Path:
+    path = Path(os.environ.get("MEDIA_IMAGES_DIR", "media/images"))
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+async def _handle_instagram_webhook(
+    request: Request,
+    raw_body: bytes,
+    parsed_payload: dict[str, Any],
+) -> list[RawReport]:
+    """
+    Handle `/webhooks/instagram`:
+      - Parse Meta `entry[].messaging[]` events via `InstagramAdapter`.
+      - Automatically ignores echoes (`is_echo=True`) and read/delivery receipts.
+      - Downloads image/audio attachments via shared `download_media` when enabled.
+    """
+    reports = _instagram_adapter.parse_webhook_events(parsed_payload)
+    if not reports:
+        return []
+
+    should_download = os.environ.get("INSTAGRAM_DOWNLOAD_MEDIA", "true").strip().lower() in (
+        "1", "true", "yes", "on"
+    )
+    max_bytes = int(os.environ.get("INSTAGRAM_MAX_MEDIA_BYTES", str(20 * 1024 * 1024)))
+
+    for rep in reports:
+        if (
+            should_download
+            and rep.media_path
+            and rep.media_path.startswith(("http://", "https://"))
+            and rep.modality in (Modality.image, Modality.audio)
+        ):
+            dest_dir = _media_audio_dir() if rep.modality == Modality.audio else _media_images_dir()
+            try:
+                local_path = await download_media(
+                    rep.media_path,
+                    dest_dir,
+                    max_bytes=max_bytes,
+                )
+                rep.media_path = str(local_path)
+            except MediaTooLargeError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail=str(exc),
+                ) from exc
+            except MediaDownloadError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=str(exc),
+                ) from exc
+
+    return reports
 
 
 async def _handle_call_webhook(
@@ -391,5 +450,17 @@ register_webhook(
         allow_unsigned_when_unconfigured=True,
         adapter=_call_adapter,
         handler=_handle_call_webhook,
+    )
+)
+
+register_webhook(
+    WebhookSpec(
+        source="instagram",
+        scheme="meta",
+        secret_env="INSTAGRAM_APP_SECRET",
+        verify_token_env="INSTAGRAM_VERIFY_TOKEN",
+        allow_unsigned_when_unconfigured=True,
+        adapter=_instagram_adapter,
+        handler=_handle_instagram_webhook,
     )
 )
