@@ -1,0 +1,112 @@
+[
+  {
+    "tweet_id":    "1000000001",
+    "user_id":     "555001",
+    "text":        "Flash flood near MG Road, cars submerged, people stranded on rooftops #flood #emergency",
+    "created_at":  "2024-07-10T08:15:00Z",
+    "lang":        "en",
+    "lat":         null,
+    "lon":         null,
+    "label":       "flood",
+    "is_report":   true
+  },
+  {
+    "tweet_id":    "1000000002",
+    "user_id":     "555002",
+    "text":        "Huge fire at textile market, fire engines on the way, smoke visible from 2km #fire",
+    "created_at":  "2024-07-10T09:00:00Z",
+    "lang":        "en",
+    "lat":         12.9716,
+    "lon":         77.5946,
+    "label":       "fire",
+    "is_report":   true
+  },
+  {
+    "tweet_id":    "1000000003",
+    "user_id":     "555003",
+    "text":        "Landslide blocks NH-44 near Aarey colony after heavy rain. Many vehicles stuck.",
+    "created_at":  "2024-07-10T10:30:00Z",
+    "lang":        "en",
+    "lat":         null,
+    "lon":         null,
+    "label":       "landslide",
+    "is_report":   true
+  },
+  {
+    "tweet_id":    "1000000004",
+    "user_id":     "555004",
+    "text":        "5-storey building collapsed in Bhendi Bazaar. Rescue teams arrived. At least 10 feared trapped.",
+    "created_at":  "2024-07-10T11:00:00Z",
+    "lang":        "en",
+    "lat":         null,
+    "lon":         null,
+    "label":       "building_collapse",
+    "is_report":   true
+  },
+  {
+    "tweet_id":    "1000000005",
+    "user_id":     "555005",
+    "text":        "Multi-vehicle accident on Eastern Express Highway. Ambulance requested urgently.",
+    "created_at":  "2024-07-10T11:45:00Z",
+    "lang":        "en",
+    "lat":         null,
+    "lon":         null,
+    "label":       "accident",
+    "is_report":   true
+  },
+  {
+    "tweet_id":    "1000000006",
+    "user_id":     "555006",
+    "text":        "Medical emergency at Andheri station. Person collapsed on platform 3. Need doctor!",
+    "created_at":  "2024-07-10T12:00:00Z",
+    "lang":        "en",
+    "lat":         null,
+    "lon":         null,
+    "label":       "medical",
+    "is_report":   true
+  },
+  {
+    "tweet_id":    "1000000007",
+    "user_id":     "555007",
+    "text":        "The weather today is so lovely, went for a walk in the park 🌸",
+    "created_at":  "2024-07-10T13:00:00Z",
+    "lang":        "en",
+    "lat":         null,
+    "lon":         null,
+    "label":       "none",
+    "is_report":   false
+  },
+  {
+    "tweet_id":    "1000000008",
+    "user_id":     "555008",
+    "text":        "बाढ़ का पानी कॉलोनी में घुस गया है। लोग छत पर हैं। मदद चाहिए।",
+    "created_at":  "2024-07-10T14:00:00Z",
+    "lang":        "hi",
+    "lat":         null,
+    "lon":         null,
+    "label":       "flood",
+    "is_report":   true
+  },
+  {
+    "tweet_id":    "1000000009",
+    "user_id":     "555009",
+    "text":        "Explosion heard near industrial area in Turbhe. Unclear cause. People evacuating.",
+    "created_at":  "2024-07-10T15:00:00Z",
+    "lang":        "en",
+    "lat":         null,
+    "lon":         null,
+    "label":       "other",
+    "is_report":   true
+  },
+  {
+    "tweet_id":    "1000000010",
+    "user_id":     "555010",
+    "text":        "Just had an amazing biryani at Paradise restaurant! Highly recommend 🍛",
+    "created_at":  "2024-07-10T16:00:00Z",
+    "lang":        "en",
+    "lat":         null,
+    "lon":         null,
+    "label":       "none",
+    "is_report":   false
+  }
+]

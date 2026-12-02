@@ -1,0 +1,57 @@
+"""
+ingestion/api/main.py — FastAPI application entrypoint.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from dotenv import load_dotenv
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+# Load environment configuration
+load_dotenv()
+
+from ingestion.api.routes import router
+from ingestion.db import get_engine
+from ingestion.logging import setup_structured_logging
+
+setup_structured_logging(service_name="ingestion-api")
+logger = logging.getLogger("aurastream.api")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application lifecycle management."""
+    logger.info("AuraStream Ingestion API starting up...")
+    # Initialize DB engine connection pool
+    engine = get_engine()
+    yield
+    logger.info("AuraStream Ingestion API shutting down...")
+    await engine.dispose()
+
+
+app = FastAPI(
+    title="AuraStream Ingestion API",
+    description="Fast and dumb ingestion layer for multi-channel disaster reports.",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(router)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("ingestion.api.main:app", host="0.0.0.0", port=8000, reload=True)

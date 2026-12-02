@@ -1,0 +1,78 @@
+version: "3.9"
+
+# AuraStream docker-compose
+# Phase 0 — only Postgres+PostGIS.
+# Remaining services (api, bot, worker) stubbed; activated in Phase 1.
+
+services:
+
+  # ------------------------------------------------------------------ #
+  #  Postgres + PostGIS                                                  #
+  # ------------------------------------------------------------------ #
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     ${POSTGRES_USER:-aura}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aura_secret}
+      POSTGRES_DB:       ${POSTGRES_DB:-aurastream}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aura} -d ${POSTGRES_DB:-aurastream}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ------------------------------------------------------------------ #
+  #  API (FastAPI) — Phase 1+                                           #
+  # ------------------------------------------------------------------ #
+  api:
+    build:
+      context: .
+      dockerfile: ingestion/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD:-aura_secret}@db:5432/${POSTGRES_DB:-aurastream}
+    ports:
+      - "8000:8000"
+    profiles: ["phase1"]      # only started when --profile phase1 is given
+
+  # ------------------------------------------------------------------ #
+  #  Telegram Bot — Phase 3+                                            #
+  # ------------------------------------------------------------------ #
+  bot:
+    build:
+      context: .
+      dockerfile: ingestion/bot/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    env_file: .env
+    profiles: ["phase3"]
+
+  # ------------------------------------------------------------------ #
+  #  Outbox Worker — Phase 4+                                           #
+  # ------------------------------------------------------------------ #
+  worker:
+    build:
+      context: .
+      dockerfile: ingestion/worker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD:-aura_secret}@db:5432/${POSTGRES_DB:-aurastream}
+      OLLAMA_URL:   ${OLLAMA_URL:-http://host.docker.internal:11434}
+    profiles: ["phase4"]
+
+volumes:
+  pgdata:
