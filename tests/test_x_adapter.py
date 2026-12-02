@@ -92,6 +92,19 @@ def test_replay_x_adapter_backward_compatibility():
     assert rep.source_msg_id == "111"
 
 
+def test_sample_json_has_at_least_50_crisismmd_tweets():
+    sample_path = Path(__file__).resolve().parent.parent / "data" / "sample.json"
+    records = json.loads(sample_path.read_text(encoding="utf-8"))
+    assert len(records) >= 50
+    adapter = XAdapter()
+    seen_ids = set()
+    for rec in records:
+        rep = adapter.to_raw_report(rec)
+        assert rep.source == "x"
+        assert rep.source_msg_id not in seen_ids
+        seen_ids.add(rep.source_msg_id)
+
+
 @pytest.mark.asyncio
 async def test_x_poller_dry_run_reads_sample_and_respects_budget(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("X_DRY_RUN", raising=False)

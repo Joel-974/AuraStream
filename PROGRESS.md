@@ -85,4 +85,4 @@ DONE: `shared/schemas.py`, `ingestion/models.py`, `migrations/versions/0002_mult
 
 ## Phase 2 — X Adapter (Dry-Run + Budgeted Poller)
 
-DONE: `ingestion/adapters/x.py`, `ingestion/adapters/replay_x.py`, `ingestion/collectors/x_poller.py`, `tests/test_x_adapter.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` (20 passed) / what's next: GATE 2 (`data/sample.json` has 10 tweets < 50; expand with CrisisMMD tweets before Phase 3 SMS).
+DONE: `ingestion/adapters/x.py`, `ingestion/adapters/replay_x.py`, `ingestion/collectors/x_poller.py`, `tests/test_x_adapter.py`, `data/sample.json` (60 CrisisMMD tweets sampled from `data/raw/humanitarian/test.json`) / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` / what's next: Phase 3 (SMS webhook + `scripts/simulate_sms.py` + `data/sms_sample.json`).
