@@ -18,6 +18,7 @@ _Teammates depend on `shared/schemas.py` — every change will be listed here._
   - Corresponding DB migration `0002` adds these 4 nullable columns to `raw_reports` plus the `collector_state` table (`collector_name`, `cursor`, `last_run_at`, `budget_date`, `items_today`, `total_items`, `meta`, `updated_at`).
 - **Phase 2:** None.
 - **Phase 3:** None.
+- **Phase 4:** None.
 
 ---
 
@@ -93,3 +94,9 @@ DONE: `ingestion/adapters/x.py`, `ingestion/adapters/replay_x.py`, `ingestion/co
 ## Phase 3 — SMS Channel
 
 DONE: `ingestion/adapters/sms.py`, `ingestion/api/webhooks.py`, `data/sms_sample.json`, `scripts/simulate_sms.py`, `tests/test_sms_adapter.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` (26 passed) / what's next: Phase 4 (Voice/Call channel: `/webhooks/call`, `scripts/simulate_call.py`, and Gate 3 check on `data/calls/`).
+
+---
+
+## Phase 4 — Calls Channel
+
+DONE: `ingestion/adapters/call.py`, `ingestion/api/webhooks.py`, `scripts/simulate_call.py`, `tests/test_call_adapter.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` (29 passed) / what's next: GATE 3 (`data/calls/` has 0 audio files < 5; waiting for 5 recorded call clips or explicit TTS approval before Phase 5 Instagram).
