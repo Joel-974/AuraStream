@@ -58,7 +58,8 @@ EXTRACTION_JSON_SCHEMA = {
         "urgency_cues": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "Specific keywords indicating urgency (e.g. 'trapped', 'rising fast', 'help', 'submerged').",
+            "maxItems": 6,
+            "description": "Up to 6 short keywords indicating urgency (e.g. 'trapped', 'rising fast', 'help', 'submerged').",
         },
         "language": {
             "type": ["string", "null"],
@@ -80,11 +81,33 @@ Your task is to extract factual structured fields from disaster reports.
 
 Rules:
 1. Do NOT evaluate or invent severity levels. Only extract explicitly mentioned factual attributes.
-2. If the message is NOT describing a disaster, emergency, or hazard, set is_report=false and incident_type="none".
-3. Extract exact location names into location_text if mentioned.
-4. Extract only numbers explicitly stated for people_affected. If none mentioned, return null.
-5. Extract urgency keywords into urgency_cues.
-6. Return only the requested JSON."""
+2. Set is_report=true if the message reports a real disaster, emergency, hazard, damage, casualties, rescue, or disaster-relief coordination. Set is_report=false and incident_type="none" for casual chatter, ads, unrelated news, jokes, or unverified conspiracy claims.
+3. Choose incident_type using these definitions:
+   - "flood": Overflowing water, flash floods, hurricanes/storm flooding, waterlogged streets or buildings, or people stranded by rising water needing boats.
+   - "fire": Active fires, wildfires, building/warehouse/electrical fires, smoke plumes, or explosions with fire.
+   - "landslide": Landslides, mudslides, rockfalls, or earth/debris blocking roads or burying buildings.
+   - "accident": Vehicle, road, rail, air, or water/boat collisions, crashes, derailments, or capsizing.
+   - "building_collapse": Collapsed or crumbling buildings, roofs, walls, or bridges (including earthquake structural collapse).
+   - "medical": Injuries, casualties, medical distress, or urgent ambulance requests when no specific hazard above is primary.
+   - "other": Real disasters, hazards, or humanitarian relief/evacuation notices that do not fit the categories above (e.g., downed power lines, storm damage, fallen trees/poles, chemical leaks).
+   - "none": Not a disaster, emergency, or hazard (is_report must be false).
+4. Extract exact location names into location_text if mentioned; otherwise null.
+5. Extract only numbers explicitly stated for people_affected; otherwise null.
+6. Extract up to 6 concise urgency keywords into urgency_cues (empty array if none).
+7. Return only the requested JSON.
+
+Examples:
+Input: "Suburban underpass near Riverside Colony is waist-deep in water after overnight cloudburst; commuters stranded on footbridge waiting for boats."
+Output: {"is_report": true, "incident_type": "flood", "location_text": "Riverside Colony", "people_affected": null, "urgency_cues": ["waist-deep", "stranded", "waiting for boats"], "language": "en"}
+
+Input: "Old warehouse roof caved in at Harbor Lane, 4 workers feared trapped beneath rubble."
+Output: {"is_report": true, "incident_type": "building_collapse", "location_text": "Harbor Lane", "people_affected": 4, "urgency_cues": ["caved in", "trapped"], "language": "en"}
+
+Input: "High-voltage transformer pole snapped in storm winds on Oak Avenue, live cables sparking across the pavement."
+Output: {"is_report": true, "incident_type": "other", "location_text": "Oak Avenue", "people_affected": null, "urgency_cues": ["live cables", "sparking"], "language": "en"}
+
+Input: "Watched the evening cricket match with friends at the cafe, traffic home was smooth."
+Output: {"is_report": false, "incident_type": "none", "location_text": null, "people_affected": null, "urgency_cues": [], "language": "en"}"""
 
 
 class RawExtraction(BaseModel):
@@ -117,6 +140,7 @@ async def extract_details(
         "stream": False,
         "options": {
             "temperature": 0.0,
+            "num_predict": 256,
         },
     }
 

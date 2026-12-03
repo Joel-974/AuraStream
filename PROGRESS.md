@@ -109,3 +109,16 @@ DONE: `ingestion/adapters/call.py`, `ingestion/api/webhooks.py`, `scripts/simula
 ## Phase 5 — Instagram Channel (Simulated)
 
 DONE: `ingestion/adapters/instagram.py`, `ingestion/api/webhooks.py`, `scripts/fake_instagram_webhook.py`, `tests/test_instagram_adapter.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_instagram_adapter.py tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` / what's next: Phase 6 (Cross-channel eval) after model bake-off & prompt refinement.
+
+---
+
+## Pre-Phase 6 — Call Clip Generator, Whisper `WHISPER_LANGUAGE`, and Model Bake-off
+
+- `ingestion/worker/transcribe.py`: Added `WHISPER_LANGUAGE` (default `"en"`, `"auto"` allowed for auto-detection).
+- `scripts/make_call_clips.py` + `data/calls/scripts.json`: Added offline/phone-effect generator (`edge-tts` Indian English voices + `ffmpeg` 8 kHz 300–3400 Hz band-pass + pink noise) and 6-clip ground-truth manifest (no audio files committed).
+- `ingestion/worker/extract.py`: Added per-label definitions, 4 fresh few-shot examples, `maxItems: 6` on `urgency_cues`, and `num_predict: 256` (eliminating JSON-array loop timeouts). Default `LLM_MODEL` kept at `qwen2.5:1.5b`.
+- **Bake-off summary (`qwen2.5:1.5b` vs `qwen2.5:3b`, before → after prompt update):**
+  - `qwen2.5:1.5b` calls (6): `incident_type` `66.67% → 83.33%`, `is_report` `100% → 100%`, p50 `5037.9ms → 4372.9ms`
+  - `qwen2.5:1.5b` tweets (60): `incident_type` `16.67% → 25.00%`, `is_report` `60.00% → 80.00%`, p50 `5984.3ms → 3075.5ms`, errors `11 → 0`
+  - `qwen2.5:3b` calls (6): `incident_type` `83.33% → 83.33%`, `is_report` `100% → 100%`, p50 `13689.3ms → 6902.0ms`
+  - `qwen2.5:3b` tweets (60): `incident_type` `28.33% → 36.67%`, `is_report` `43.33% → 66.67%`, p50 `10504.4ms → 4968.1ms`, errors `3 → 0`
