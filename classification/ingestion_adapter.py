@@ -14,6 +14,8 @@ from classification.schemas import (
 )
 from classification.predict import DisasterClassifier
 from classification.decision_engine import DecisionEngine, process_report
+from preprocessing.processor import preprocess_report
+from preprocessing.feature_extractor import to_classifier_input
 
 router = APIRouter(prefix="/api/v1", tags=["Classification and Decision"])
 
@@ -48,6 +50,14 @@ def health_check():
     }
 
 
+def _prepare_report_for_classification(report: DisasterReportInput) -> DisasterReportInput:
+    """Apply canonical Module 2 preprocessing before classification."""
+    preprocessed = preprocess_report(report)
+    if preprocessed.processing_status == "valid":
+        return to_classifier_input(preprocessed)
+    return report
+
+
 @router.post(
     "/classify-report",
     response_model=AuraStreamDecisionPayload,
@@ -56,13 +66,14 @@ def health_check():
 )
 def classify_single_report(report: DisasterReportInput):
     """
-    Process an incoming disaster report through the classification model
-    and decision engine, returning prioritized recommendations.
+    Process an incoming disaster report through Module 2 preprocessing,
+    the classification model, and the decision engine.
     """
     try:
         classifier = get_classifier()
         engine = get_decision_engine()
-        return process_report(classifier, engine, report)
+        prepared = _prepare_report_for_classification(report)
+        return process_report(classifier, engine, prepared)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -84,5 +95,6 @@ def classify_batch_reports(reports: List[DisasterReportInput]):
     engine = get_decision_engine()
     results = []
     for report in reports:
-        results.append(process_report(classifier, engine, report))
+        prepared = _prepare_report_for_classification(report)
+        results.append(process_report(classifier, engine, prepared))
     return results

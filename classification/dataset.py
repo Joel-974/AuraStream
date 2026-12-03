@@ -17,6 +17,7 @@ from classification.config import (
     CRISISMMD_TASKS,
     RANDOM_SEED,
 )
+from preprocessing.text_cleaner import clean_text
 
 
 def ensure_directories():
@@ -65,7 +66,7 @@ def load_split_records(task: str = "humanitarian", split: str = "train") -> List
     for r in records:
         text = r.get("tweet_text") or r.get("text") or ""
         label = r.get("label") or ""
-        text = str(text).strip()
+        text = clean_text(str(text))
         label = str(label).strip()
         cleaned.append({
             "text": text,
@@ -99,4 +100,11 @@ def get_dataset_splits(task: str = "humanitarian") -> Tuple[List[Dict], List[Dic
             clean.append(r)
         filtered_splits.append(clean)
 
-    return filtered_splits[0], filtered_splits[1], filtered_splits[2]
+    # Prevent identical cleaned text from leaking across train, dev, and test splits
+    train_clean, dev_clean, test_clean = filtered_splits
+    train_texts = {r["text"].lower().strip() for r in train_clean}
+    dev_clean = [r for r in dev_clean if r["text"].lower().strip() not in train_texts]
+    seen_texts = train_texts | {r["text"].lower().strip() for r in dev_clean}
+    test_clean = [r for r in test_clean if r["text"].lower().strip() not in seen_texts]
+
+    return train_clean, dev_clean, test_clean
