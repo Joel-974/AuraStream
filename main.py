@@ -1,6 +1,7 @@
 
 from fastapi import FastAPI
 from classification.ingestion_adapter import router
+from preprocessing.router import router as preprocessing_router
 
 app = FastAPI(
     title="AuraStream",
@@ -9,6 +10,7 @@ app = FastAPI(
 )
 
 app.include_router(router)
+app.include_router(preprocessing_router)
 
 
 @app.get("/")
