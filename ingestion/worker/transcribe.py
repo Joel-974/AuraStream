@@ -22,6 +22,18 @@ HF_CACHE = os.environ.get("HF_HOME", "D:\\hf_cache")
 WHISPER_MODEL_NAME = os.environ.get("WHISPER_MODEL", "small")
 WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE_TYPE = os.environ.get("WHISPER_COMPUTE_TYPE", "float32")
+WHISPER_LANGUAGE = os.environ.get("WHISPER_LANGUAGE", "en")
+
+
+def resolve_whisper_language(language: str | None = None) -> str | None:
+    """
+    Resolve Whisper language setting from argument or `WHISPER_LANGUAGE` env var.
+    Defaults to 'en'; 'auto' (or empty string) enables Whisper auto-detection (None).
+    """
+    raw = (language if language is not None else os.environ.get("WHISPER_LANGUAGE", WHISPER_LANGUAGE)).strip()
+    if not raw or raw.lower() == "auto":
+        return None
+    return raw
 
 
 def get_whisper_model():
@@ -112,7 +124,11 @@ def convert_audio_to_wav16k(input_path: str | Path, output_path: str | Path | No
     return output_path
 
 
-def transcribe_audio(audio_path: str | Path) -> Tuple[str, str | None]:
+def transcribe_audio(
+    audio_path: str | Path,
+    *,
+    language: str | None = None,
+) -> Tuple[str, str | None]:
     """
     Transcribes audio file to text using faster-whisper.
     Returns:
@@ -128,10 +144,12 @@ def transcribe_audio(audio_path: str | Path) -> Tuple[str, str | None]:
     else:
         target_wav = audio_path
 
+    lang_arg = resolve_whisper_language(language)
     model = get_whisper_model()
     segments, info = model.transcribe(
         str(target_wav),
         beam_size=5,
+        language=lang_arg,
         vad_filter=True,
     )
 

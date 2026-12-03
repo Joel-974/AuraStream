@@ -26,6 +26,7 @@ from ingestion.db import get_session
 from ingestion.models import ExtractedDetails, OutboxEvent as OutboxModel, RawReport as RawReportModel
 from ingestion.worker.extract import RawExtraction
 from ingestion.worker.main import process_event
+from ingestion.worker.transcribe import resolve_whisper_language
 from shared.schemas import IncidentType, Modality
 
 
@@ -68,6 +69,16 @@ def test_call_adapter_callback_and_upload():
     assert cb_report.media_path == "/tmp/rec_1.wav"
     assert cb_report.source_url == "https://recordings.example.com/rec_1.wav"
     assert cb_report.channel_meta["duration_secs"] == 14.5
+
+
+def test_whisper_language_resolution(monkeypatch):
+    monkeypatch.delenv("WHISPER_LANGUAGE", raising=False)
+    assert resolve_whisper_language() == "en"
+    monkeypatch.setenv("WHISPER_LANGUAGE", "auto")
+    assert resolve_whisper_language() is None
+    monkeypatch.setenv("WHISPER_LANGUAGE", "ml")
+    assert resolve_whisper_language() == "ml"
+    assert resolve_whisper_language("auto") is None
 
 
 @pytest.mark.asyncio
