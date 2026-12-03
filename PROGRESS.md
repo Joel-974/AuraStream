@@ -20,6 +20,7 @@ _Teammates depend on `shared/schemas.py` — every change will be listed here._
 - **Phase 3:** None.
 - **Phase 4:** None.
 - **Phase 5:** None.
+- **Phase 6:** None.
 
 ---
 
@@ -122,3 +123,9 @@ DONE: `ingestion/adapters/instagram.py`, `ingestion/api/webhooks.py`, `scripts/f
   - `qwen2.5:1.5b` tweets (60): `incident_type` `16.67% → 25.00%`, `is_report` `60.00% → 80.00%`, p50 `5984.3ms → 3075.5ms`, errors `11 → 0`
   - `qwen2.5:3b` calls (6): `incident_type` `83.33% → 83.33%`, `is_report` `100% → 100%`, p50 `13689.3ms → 6902.0ms`
   - `qwen2.5:3b` tweets (60): `incident_type` `28.33% → 36.67%`, `is_report` `43.33% → 66.67%`, p50 `10504.4ms → 4968.1ms`, errors `3 → 0`
+
+---
+
+## Phase 6 — Cross-Channel Evaluation (Prep + GATE 4)
+
+DONE: `data/labeling_guide.md`, `data/labels_template.json` (50 items across `call`, `sms`, `x`, `telegram`, `instagram`), `scripts/eval.py` (per-source accuracy, `is_report` precision/recall/F1, fuzzy `location_text` matching, `--model`/`--models` comparison defaulting to `qwen2.5:1.5b` vs `qwen2.5:3b`, p50/p95 latency), `tests/test_eval.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_eval.py tests/test_instagram_adapter.py tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` (37 passed) / what's next: **GATE 4** — fill `data/labels_template.json`, then run `python scripts/eval.py --file data/labels_template.json` before Phase 7.
