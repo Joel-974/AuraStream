@@ -23,7 +23,7 @@ from shared.schemas import IncidentType
 logger = logging.getLogger("aurastream.worker.extract")
 
 PROMPT_VERSION = os.environ.get("PROMPT_VERSION", "v1")
-DEFAULT_LLM = os.environ.get("LLM_MODEL", "qwen2.5:1.5b")
+DEFAULT_LLM = os.environ.get("LLM_MODEL", "qwen2.5:3b")
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 
 EXTRACTION_JSON_SCHEMA = {

@@ -139,3 +139,11 @@ DONE: `ingestion/adapters/instagram.py`, `ingestion/api/webhooks.py`, `scripts/f
 ## Phase 7 — Demo + Docs
 
 DONE: `scripts/demo.py`, `tests/test_demo.py`, `README.md` (Mermaid push-vs-pull architecture diagram + run steps) / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_demo.py tests/test_eval.py tests/test_instagram_adapter.py tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py tests/test_schemas.py tests/test_dataset.py tests/test_decision_engine.py tests/test_predict.py tests/test_api_integration.py -v` and `python scripts/demo.py --in-process` / what's next: Final push, `git log --oneline`, and GitHub compare URL.
+
+
+---
+
+## Default Model Switch (`qwen2.5:3b`)
+
+- Switched single-source default in `ingestion/worker/extract.py` (`DEFAULT_LLM`) and `.env.example` (`LLM_MODEL`) from `qwen2.5:1.5b` to `qwen2.5:3b`, keeping `qwen2.5:1.5b` selectable via `LLM_MODEL` or `scripts/eval.py --model`.
+- Rationale (`data/eval_run2.json`, 50 hand-labeled messages): `qwen2.5:3b` beat `qwen2.5:1.5b` on `is_report` (92% vs 70%), `incident_type` (68% vs 62%), and `location_text` fuzzy (82% vs 72%), at `p50` 3.96s vs 2.41s.

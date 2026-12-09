@@ -5,7 +5,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20PostGIS-336791.svg)](https://www.postgresql.org/)
 [![Ollama](https://img.shields.io/badge/Ollama-Local%20Models-black.svg)](https://ollama.ai)
 
-> **Scope:** Pluggable multi-channel ingestion pipeline (`telegram`, `x`, `sms`, `call`, `instagram`) backed by an idempotent PostgreSQL transactional outbox (`raw_reports`, `events_outbox`, `extracted_details`, `collector_state`) and local AI workers (`faster-whisper` STT, `moondream` VLM, `qwen2.5:1.5b` constrained JSON extraction).
+> **Scope:** Pluggable multi-channel ingestion pipeline (`telegram`, `x`, `sms`, `call`, `instagram`) backed by an idempotent PostgreSQL transactional outbox (`raw_reports`, `events_outbox`, `extracted_details`, `collector_state`) and local AI workers (`faster-whisper` STT, `moondream` VLM, `qwen2.5:3b` constrained JSON extraction).
 
 ---
 
@@ -43,7 +43,7 @@ flowchart LR
         W["SELECT FOR UPDATE SKIP LOCKED"]
         STT["faster-whisper STT (WHISPER_LANGUAGE=en)"]
         VLM["Ollama moondream VLM"]
-        LLM["Ollama qwen2.5:1.5b JSON Extractor (temp=0.0)"]
+        LLM["Ollama qwen2.5:3b JSON Extractor (temp=0.0)"]
         EXT[("extracted_details")]
         W --> STT --> LLM --> EXT
         W --> VLM --> LLM
@@ -81,10 +81,12 @@ Every channel implements [`ChannelAdapter`](ingestion/adapters/base.py) (`source
 ### Prerequisites
 1. **Python 3.11+**
 2. **PostgreSQL 16** running on port `5432` (or `docker compose up -d db`)
-3. **Ollama** with local models pulled:
+3. **Ollama** with local models pulled (`qwen2.5:3b` is the default extractor because on the 50-sample cross-channel eval it beat `qwen2.5:1.5b` on `is_report` 92% vs 70%, `incident_type` 68% vs 62%, and `location_text` fuzzy 82% vs 72%, at `p50` 3.96s vs 2.41s):
    ```powershell
-   ollama pull qwen2.5:1.5b
+   ollama pull qwen2.5:3b
    ollama pull moondream
+   # Optional faster fallback selectable via LLM_MODEL=qwen2.5:1.5b
+   ollama pull qwen2.5:1.5b
    ```
 4. **FFmpeg** installed on `PATH` (for voice/call 16 kHz conversion).
 
@@ -94,7 +96,7 @@ Copy `.env.example` to `.env` and fill in your values (never commit `.env`):
 BOT_TOKEN=your_telegram_bot_token_here
 DATABASE_URL=postgresql+asyncpg://aura:aura_secret@localhost:5432/aurastream
 OLLAMA_URL=http://localhost:11434
-LLM_MODEL=qwen2.5:1.5b
+LLM_MODEL=qwen2.5:3b
 VLM_MODEL=moondream
 WHISPER_MODEL_SIZE=small
 WHISPER_LANGUAGE=en

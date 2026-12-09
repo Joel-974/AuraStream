@@ -14,11 +14,10 @@ import uuid
 from datetime import datetime, timezone
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 os.environ["TESTING"] = "1"
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://aura:aura_secret@localhost:5432/aurastream")
-os.environ.setdefault("LLM_MODEL", "qwen2.5:1.5b")
 
 from ingestion.bus import event_bus
 from ingestion.db import get_session
@@ -31,6 +30,27 @@ from shared.schemas import IncidentType
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+async def _claim_event_for_report(session, report_id: uuid.UUID) -> dict:
+    """Fetch and lock only the outbox event created by the current test."""
+    ob = (
+        await session.execute(
+            select(OutboxEvent).where(OutboxEvent.report_id == report_id)
+        )
+    ).scalar_one()
+    await session.execute(
+        update(OutboxEvent)
+        .where(OutboxEvent.id == ob.id)
+        .values(locked_at=datetime.now(timezone.utc))
+    )
+    return {
+        "id": ob.id,
+        "report_id": ob.report_id,
+        "topic": ob.topic,
+        "payload": ob.payload,
+        "attempts": ob.attempts,
+    }
 
 
 @pytest.mark.asyncio
@@ -90,11 +110,9 @@ async def test_worker_process_event_lifecycle():
         session.add(raw)
         await event_bus.publish("reports.raw", payload, session=session, report_id=report_id)
 
-    # 2. Consume the outbox event
+    # 2. Consume only this test's outbox event
     async with get_session() as session:
-        events = await event_bus.consume("reports.raw", session=session, batch_size=50)
-        assert len(events) >= 1
-        event = next(e for e in events if str(e["report_id"]) == str(report_id))
+        event = await _claim_event_for_report(session, report_id)
 
     # 3. Process the event
     success = await process_event(event)
@@ -159,11 +177,9 @@ async def test_worker_process_audio_event():
         session.add(raw)
         await event_bus.publish("reports.raw", payload, session=session, report_id=report_id)
 
-    # Consume event
+    # Consume only this test's outbox event
     async with get_session() as session:
-        events = await event_bus.consume("reports.raw", session=session, batch_size=50)
-        assert len(events) >= 1
-        event = next(e for e in events if str(e["report_id"]) == str(report_id))
+        event = await _claim_event_for_report(session, report_id)
 
     # Process audio event
     success = await process_event(event)
@@ -218,11 +234,9 @@ async def test_worker_process_image_event():
         session.add(raw)
         await event_bus.publish("reports.raw", payload, session=session, report_id=report_id)
 
-    # Consume event
+    # Consume only this test's outbox event
     async with get_session() as session:
-        events = await event_bus.consume("reports.raw", session=session, batch_size=50)
-        assert len(events) >= 1
-        event = next(e for e in events if str(e["report_id"]) == str(report_id))
+        event = await _claim_event_for_report(session, report_id)
 
     # Process image event
     success = await process_event(event)
