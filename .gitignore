@@ -53,3 +53,10 @@ Thumbs.db
 # Environment & Secrets
 .env
 *.env
+
+# Runtime downloaded media & generated call audio
+media/audio/
+media/images/*
+!media/images/sample_flood_car.jpg
+data/calls/*.wav
+data/calls/*_16k.wav
