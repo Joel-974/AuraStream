@@ -126,6 +126,9 @@ DONE: `ingestion/adapters/instagram.py`, `ingestion/api/webhooks.py`, `scripts/f
 
 ---
 
-## Phase 6 — Cross-Channel Evaluation (Prep + GATE 4)
+## Phase 6 — Cross-Channel Evaluation (Completed)
 
-DONE: `data/labeling_guide.md`, `data/labels_template.json` (50 items across `call`, `sms`, `x`, `telegram`, `instagram`), `scripts/eval.py` (per-source accuracy, `is_report` precision/recall/F1, fuzzy `location_text` matching, `--model`/`--models` comparison defaulting to `qwen2.5:1.5b` vs `qwen2.5:3b`, p50/p95 latency), `tests/test_eval.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_eval.py tests/test_instagram_adapter.py tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` (37 passed) / what's next: **GATE 4** — fill `data/labels_template.json`, then run `python scripts/eval.py --file data/labels_template.json` before Phase 7.
+- **Hand-labeled 50-sample eval (`data/labels_template.json`):**
+  - `qwen2.5:1.5b` (default): `is_report` Acc `68.00%` (Prec `62.79%`, Rec `100.00%`, F1 `77.14%`), `incident_type` Acc `62.00%`, `location_text` Fuzzy Acc `70.00%` (Non-empty `96.30%`), p50 `13199.8ms`, p95 `20078.3ms`.
+  - `qwen2.5:3b`: `is_report` Acc `92.00%` (Prec `87.10%`, Rec `100.00%`, F1 `93.10%`), `incident_type` Acc `68.00%`, `location_text` Fuzzy Acc `80.00%` (Non-empty `96.30%`), p50 `14892.7ms`, p95 `20889.3ms`.
+- DONE: `data/labels_template.json` (labeled), `tests/test_eval.py`, `scripts/eval.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_eval.py tests/test_instagram_adapter.py tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` and `python scripts/eval.py --file data/labels_template.json` / what's next: Phase 7 (`scripts/demo.py` + `README.md` Mermaid push-vs-pull architecture & run steps).

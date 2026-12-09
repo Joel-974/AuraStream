@@ -50,14 +50,20 @@ def test_compute_metrics_precision_recall_and_per_source():
     assert m["per_source"]["sms"]["p50_ms"] == 150.0
 
 
-def test_labels_template_structure_and_unlabeled_guard():
+def test_labels_template_structure_and_unlabeled_guard(tmp_path: Path):
     template_path = Path(__file__).resolve().parent.parent / "data" / "labels_template.json"
     records = json.loads(template_path.read_text(encoding="utf-8"))
     assert len(records) == 50
     sources = {r["source"] for r in records}
     assert sources == {"call", "sms", "x", "telegram", "instagram"}
+
+    blank_path = tmp_path / "blank_labels.json"
+    blank_path.write_text(
+        json.dumps([{"id": "1", "source": "sms", "text": "Flood", "is_report": None, "incident_type": ""}]),
+        encoding="utf-8",
+    )
     with pytest.raises(ValueError, match="blank labels"):
-        load_and_validate_records(template_path)
+        load_and_validate_records(blank_path)
 
 
 def test_labeling_guide_has_definitions_without_fewshot_examples():

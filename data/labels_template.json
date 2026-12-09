@@ -3,400 +3,400 @@
     "id": "call_01_flood.wav",
     "source": "call",
     "text": "Hello, water has entered the ground floor near Aluva market. Four people including an elderly woman are trapped on the terrace, please send a rescue boat.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "flood",
+    "location_text": "near Aluva market"
   },
   {
     "id": "call_02_landslide.wav",
     "source": "call",
     "text": "Please help, there has been a landslide near Mundakkai in Wayanad. Two houses are buried and some people are trapped. The road is blocked, we need rescue teams and an ambulance.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "landslide",
+    "location_text": "Mundakkai in Wayanad"
   },
   {
     "id": "call_03_fire.wav",
     "source": "call",
     "text": "There is a big fire in a godown near Kalamassery. Thick black smoke is spreading towards the houses. Please send fire engines fast, people are running out of their homes.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "fire",
+    "location_text": "Kalamassery"
   },
   {
     "id": "call_04_road_accident.wav",
     "source": "call",
     "text": "Accident on NH-66 near Cherthala. A KSRTC bus hit a lorry. Many passengers are injured and some are bleeding. We need ambulances immediately.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "accident",
+    "location_text": "NH-66 near Cherthala"
   },
   {
     "id": "call_05_boat_capsize.wav",
     "source": "call",
     "text": "A tourist boat has capsized in the backwaters near Kumarakom. About ten people are in the water. Please send the rescue boat and police quickly.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "accident",
+    "location_text": "Kumarakom"
   },
   {
     "id": "call_06_tree_fall.wav",
     "source": "call",
     "text": "Heavy rain since morning, and a big tree has fallen on a house at Peringavu in Thrissur. An old man is stuck inside. Please send the fire force.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "building_collapse",
+    "location_text": "a house at Peringavu in Thrissur"
   },
   {
     "id": "sms_kl_017",
     "source": "sms",
     "text": "Bro class cancel aayo? Mazha karanam college bus late aanennu thonunnu, canteen il kaanam.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "sms_kl_018",
     "source": "sms",
     "text": "Heading to Lulu Mall Kochi for lunch with cousins, traffic is mild near Edappally.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "sms_kl_020",
     "source": "sms",
     "text": "Test SMS ok, parcel delivered at Trivandrum Technopark gate 1. Thanks!",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "sms_kl_003",
     "source": "sms",
     "text": "Wayanad Mundakkai roadil valiya mannu idichil undayi. 3 veedukal manninu adiyil aayi, ambulance venam!",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "building_collapse",
+    "location_text": "Wayanad Mundakkai roadil"
   },
   {
     "id": "sms_kl_012",
     "source": "sms",
     "text": "Wall of government school compound collapsed near Kottayam Thirunakkara due to waterlogging. No kids inside.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "flood",
+    "location_text": "Kottayam Thirunakkara"
   },
   {
     "id": "sms_kl_005",
     "source": "sms",
     "text": "Ernakulam South railway station aduthu oru godownil theepidutham. Smoke nirayunnu, fire force varanam.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "fire",
+    "location_text": "Ernakulam South railway station"
   },
   {
     "id": "sms_kl_008",
     "source": "sms",
     "text": "Kuttanad Kavalam ward 4 il pregnant lady ku urgent medical help venam, road motham vellathil aanu.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "medical",
+    "location_text": "Kuttanad Kavalam ward 4"
   },
   {
     "id": "sms_kl_001",
     "source": "sms",
     "text": "Heavy flooding near Aluva market! Water entered ground floor shops, 6 people stranded on terrace.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "flood",
+    "location_text": "Aluva market"
   },
   {
     "id": "sms_kl_007",
     "source": "sms",
     "text": "Old two-storey commercial building collapsed near Kozhikode Palayam market. People feared trapped under concrete.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "building_collapse",
+    "location_text": "Kozhikode Palayam market"
   },
   {
     "id": "sms_kl_015",
     "source": "sms",
     "text": "Idukki Cheruthoni townil mazha kurachu ninnu, ippo ellaarum safe aanu. Chaya kudikkan irunnathaa.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "sms_kl_014",
     "source": "sms",
     "text": "Power lines snapped across waterlogged street in Kakkanad InfoPark phase 2, live wire sparking in puddle!",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "flood",
+    "location_text": "Kakkanad InfoPark phase 2"
   },
   {
     "id": "sms_kl_010",
     "source": "sms",
     "text": "Periyar dam shutters thurakkunnathinal Kalady bridge aduthulla veedukalil vellam kerunnu. Evacuation support please.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "flood",
+    "location_text": "Kalady bridge aduthulla veedukalil"
   },
   {
     "id": "904825961165795328",
     "source": "x",
     "text": "Cleanup from hurricane Harvey by SKMiller https://t.co/hu0SxY5bqn #photography #beautiful https://t.co/7IaKTxZWmM",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "910700764808564736",
     "source": "x",
     "text": "Earthquake in Mexico rocks PH Embassy, no Filipino casualty https://t.co/uchLzo8Zs8 https://t.co/Y8sRCGLNTP",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "other",
+    "location_text": "Mexico rocks PH Embassy"
   },
   {
     "id": "909885589817843714",
     "source": "x",
     "text": "Hurricane Irma Creates Carnage When It Hits South Florida https://t.co/BEte8sYXeg https://t.co/WYCV2qIhXu",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "other",
+    "location_text": null
   },
   {
     "id": "912111560679505920",
     "source": "x",
     "text": "Mexicans turn to church as earthquake death toll hits 320 https://t.co/wyAFIbH0Xu https://t.co/FO9Ji4iWEg",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "other",
+    "location_text": null
   },
   {
     "id": "908021007612555270",
     "source": "x",
     "text": "The ‘second disaster’ facing the victims of Harvey and Irma https://t.co/a5Y3Qdlene https://t.co/gna5hN1iep #ClimateChange #tfb #f4f",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "other",
+    "location_text": null
   },
   {
     "id": "911846454242578433",
     "source": "x",
     "text": "Father-in-law of Mexico's Chief Rabbi killed in earthquake https://t.co/qg3yIImLRX via @ArutzSheva_En https://t.co/Fxkqa8lfC7",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "other",
+    "location_text": null
   },
   {
     "id": "921767804860235776",
     "source": "x",
     "text": "Islamic State celebrates, but does not claim responsibility for, California wildfires https://t.co/G3oIPcXtxO https://t.co/3HppfO0tUm",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "other",
+    "location_text": null
   },
   {
     "id": "910225185176997895",
     "source": "x",
     "text": "Experts say Maria could hit Puerto Rico harder than Irma -- here's the latest on the storm: https://t.co/ficS7tglEM https://t.co/jKVuXMeklk",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "other",
+    "location_text": null
   },
   {
     "id": "910213480367525888",
     "source": "x",
     "text": "Golf: Quail Creek, USGA announce U.S. Women's Mid-Amateur will be moved after Irma https://t.co/3RyOSdt9tP https://t.co/CNhH3OwQ3P",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "922401757766082560",
     "source": "x",
     "text": "California Wildfire by BachirBadaoui1 https://t.co/DDDUP43oMu #photography #beautiful https://t.co/bhKOjiURZv",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "fire",
+    "location_text": null
   },
   {
     "id": "910044117035601921",
     "source": "x",
     "text": "#MakeAmericaGreatAgain #MAGA #MAGA #MAGA #MAGA Hurricane Maria Path: Tropical Storm Maria Follows Irma… https://t.co/LXSbB7UWap",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "other",
+    "location_text": null
   },
   {
     "id": "910169508752617472",
     "source": "x",
     "text": "Harveyâ€™s Heroes: Area man steps up when no one else will https://t.co/OIXIo0lLbG #patxnews https://t.co/qmrCaxGXOT",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "913897089691774981",
     "source": "x",
     "text": "Damage caused by #HurricaneMaria in #Roseau, #Dominica. STR/AFP/Getty Images. https://t.co/oYHGhKITIv",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "909810600435503104",
     "source": "x",
     "text": "Needing #Irma resources? Visit https://t.co/PnIcVcMdFV for an updated list. Dial 2-1-1 or text your zip code to 898‚Ä¶ https://t.co/6FlC80LuWr",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "929028651881963521",
     "source": "x",
     "text": "Bacardi visitor centre reopens after Hurricane Maria https://t.co/mwo8oz4zzH https://t.co/Xqftrc8DJv",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "other",
+    "location_text": null
   },
   {
     "id": "907698699572273155",
     "source": "x",
     "text": "Fifteen Days.....just over two weeks since Harvey came to town https://t.co/uttITXhz6h https://t.co/fTkcB1FMAL",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "other",
+    "location_text": null
   },
   {
     "id": "tg_001",
     "source": "telegram",
     "text": "Heavy landslide reported on Wayanad highway. Road blocked.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "landslide",
+    "location_text": "Wayanad highway"
   },
   {
     "id": "tg_002",
     "source": "telegram",
     "text": "Heavy waterlogging and tree fallen on road, traffic blocked near Edappally",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "flood",
+    "location_text": "Edappally"
   },
   {
     "id": "tg_003",
     "source": "telegram",
     "text": "Flood water entering houses on 5th avenue! Need rescue.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "flood",
+    "location_text": "5th avenue"
   },
   {
     "id": "tg_004",
     "source": "telegram",
     "text": "Flash flood submerging vehicles near downtown square!",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "flood",
+    "location_text": "downtown square"
   },
   {
     "id": "tg_005",
     "source": "telegram",
     "text": "Old building parapet wall collapsed near Kozhikode beach road, two pedestrians injured.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "building_collapse",
+    "location_text": "Kozhikode beach road"
   },
   {
     "id": "tg_006",
     "source": "telegram",
     "text": "Short circuit fire at transformer box outside Thrissur medical college gate.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "fire",
+    "location_text": "Thrissur medical college"
   },
   {
     "id": "tg_007",
     "source": "telegram",
     "text": "Good evening everyone, sharing the meeting notes for tomorrow's college seminar.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "tg_008",
     "source": "telegram",
     "text": "Mazha ninnu bro, heading to marine drive for evening walk.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "ig_001",
     "source": "instagram",
     "text": "Severe waterlogging near Ernakulam MG Road metro pillar 612, cars stuck!",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "flood",
+    "location_text": "Ernakulam MG Road metro pillar 612"
   },
   {
     "id": "ig_002",
     "source": "instagram",
     "text": "Flood water rising around parked cars in Kochi",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "flood",
+    "location_text": "Kochi"
   },
   {
     "id": "ig_003",
     "source": "instagram",
     "text": "Thick smoke coming from warehouse fire behind Kalamassery HMT road right now.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "fire",
+    "location_text": "Kalamassery HMT road"
   },
   {
     "id": "ig_004",
     "source": "instagram",
     "text": "Mudslide hit hillside compound wall in Munnar Pallivasal, road closed.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "landslide",
+    "location_text": "Munnar Pallivasal"
   },
   {
     "id": "ig_005",
     "source": "instagram",
     "text": "Two cars collided near Palarivattom flyover, ambulance needed urgently.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "accident",
+    "location_text": "Palarivattom flyover"
   },
   {
     "id": "ig_006",
     "source": "instagram",
     "text": "Elderly person fainted at Vyttila mobility hub platform 2, need medical help.",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": true,
+    "incident_type": "medical",
+    "location_text": "Vyttila mobility hub platform 2"
   },
   {
     "id": "ig_007",
     "source": "instagram",
     "text": "Love this sunset view from Fort Kochi beach today! #kerala #weekend",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   },
   {
     "id": "ig_008",
     "source": "instagram",
     "text": "Check out our new monsoon coffee menu at Panampilly Nagar cafe!",
-    "is_report": null,
-    "incident_type": "",
-    "location_text": ""
+    "is_report": false,
+    "incident_type": "none",
+    "location_text": null
   }
 ]
