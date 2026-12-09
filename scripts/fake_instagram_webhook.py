@@ -26,12 +26,6 @@ import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-if sys.platform == "win32":
-    import io
-
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
-
 import httpx
 
 DEFAULT_APP_SECRET = "demo_meta_app_secret"
@@ -207,6 +201,11 @@ async def run_fake_instagram(
 
 
 def main() -> None:
+    if sys.platform == "win32":
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        if hasattr(sys.stderr, "reconfigure"):
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Send fake signed Instagram webhooks")
     parser.add_argument("--api", default="http://127.0.0.1:8000", help="Base API URL")
     parser.add_argument(

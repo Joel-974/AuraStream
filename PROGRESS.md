@@ -21,6 +21,7 @@ _Teammates depend on `shared/schemas.py` — every change will be listed here._
 - **Phase 4:** None.
 - **Phase 5:** None.
 - **Phase 6:** None.
+- **Phase 7:** None.
 
 ---
 
@@ -132,3 +133,9 @@ DONE: `ingestion/adapters/instagram.py`, `ingestion/api/webhooks.py`, `scripts/f
   - `qwen2.5:1.5b` (default): `is_report` Acc `68.00%` (Prec `62.79%`, Rec `100.00%`, F1 `77.14%`), `incident_type` Acc `62.00%`, `location_text` Fuzzy Acc `70.00%` (Non-empty `96.30%`), p50 `13199.8ms`, p95 `20078.3ms`.
   - `qwen2.5:3b`: `is_report` Acc `92.00%` (Prec `87.10%`, Rec `100.00%`, F1 `93.10%`), `incident_type` Acc `68.00%`, `location_text` Fuzzy Acc `80.00%` (Non-empty `96.30%`), p50 `14892.7ms`, p95 `20889.3ms`.
 - DONE: `data/labels_template.json` (labeled), `tests/test_eval.py`, `scripts/eval.py` / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_eval.py tests/test_instagram_adapter.py tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py -v` and `python scripts/eval.py --file data/labels_template.json` / what's next: Phase 7 (`scripts/demo.py` + `README.md` Mermaid push-vs-pull architecture & run steps).
+
+---
+
+## Phase 7 — Demo + Docs
+
+DONE: `scripts/demo.py`, `tests/test_demo.py`, `README.md` (Mermaid push-vs-pull architecture diagram + run steps) / verify with `$env:PYTHONPATH="D:\AURA STREAM\aurastream\.pkgs;D:\Projects\AuraStream"; python -m pytest tests/test_demo.py tests/test_eval.py tests/test_instagram_adapter.py tests/test_call_adapter.py tests/test_sms_adapter.py tests/test_x_adapter.py tests/test_groundwork.py tests/test_api.py tests/test_schemas.py tests/test_dataset.py tests/test_decision_engine.py tests/test_predict.py tests/test_api_integration.py -v` and `python scripts/demo.py --in-process` / what's next: Final push, `git log --oneline`, and GitHub compare URL.
