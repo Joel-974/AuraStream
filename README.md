@@ -126,6 +126,9 @@ python -m ingestion.bot.main
 
 ### Running Channel Simulators & Full Demo
 ```powershell
+# Fresh clone prerequisite: generate local synthetic call WAV clips in data/calls/ before demo/call replay
+python scripts/make_call_clips.py
+
 # Full 5-channel demo (Telegram + X + SMS + Call + Instagram -> extracted summary table)
 python scripts/demo.py --in-process
 
@@ -141,6 +144,6 @@ python scripts/fake_instagram_webhook.py
 # Cross-channel evaluation (compares qwen2.5:1.5b vs qwen2.5:3b by default)
 python scripts/eval.py --file data/labels_template.json
 
-# Test suite (ingestion + classification)
-python -m pytest tests/test_api.py tests/test_groundwork.py tests/test_x_adapter.py tests/test_sms_adapter.py tests/test_call_adapter.py tests/test_instagram_adapter.py tests/test_eval.py tests/test_demo.py -v
+# Full test suite (worker tests in tests/test_worker.py require Ollama running with qwen2.5:3b and moondream pulled)
+python -m pytest tests -q
 ```
