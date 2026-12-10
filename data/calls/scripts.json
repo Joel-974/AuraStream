@@ -1,0 +1,26 @@
+{
+  "call_01_flood.wav": {
+    "script": "Hello, water has entered the ground floor near Aluva market. Four people including an elderly woman are trapped on the terrace, please send a rescue boat.",
+    "incident_type": "flood"
+  },
+  "call_02_landslide.wav": {
+    "script": "Please help, there has been a landslide near Mundakkai in Wayanad. Two houses are buried and some people are trapped. The road is blocked, we need rescue teams and an ambulance.",
+    "incident_type": "landslide"
+  },
+  "call_03_fire.wav": {
+    "script": "There is a big fire in a godown near Kalamassery. Thick black smoke is spreading towards the houses. Please send fire engines fast, people are running out of their homes.",
+    "incident_type": "fire"
+  },
+  "call_04_road_accident.wav": {
+    "script": "Accident on NH-66 near Cherthala. A KSRTC bus hit a lorry. Many passengers are injured and some are bleeding. We need ambulances immediately.",
+    "incident_type": "accident"
+  },
+  "call_05_boat_capsize.wav": {
+    "script": "A tourist boat has capsized in the backwaters near Kumarakom. About ten people are in the water. Please send the rescue boat and police quickly.",
+    "incident_type": "accident"
+  },
+  "call_06_tree_fall.wav": {
+    "script": "Heavy rain since morning, and a big tree has fallen on a house at Peringavu in Thrissur. An old man is stuck inside. Please send the fire force.",
+    "incident_type": "other"
+  }
+}

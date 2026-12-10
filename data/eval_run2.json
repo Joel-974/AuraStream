@@ -1,0 +1,124 @@
+[
+  {
+    "model": "qwen2.5:1.5b",
+    "n": 50,
+    "errors": 0,
+    "is_report_acc": 70.0,
+    "is_report_correct": 35,
+    "is_report_precision": 64.29,
+    "is_report_recall": 100.0,
+    "is_report_f1": 78.26,
+    "incident_type_acc": 62.0,
+    "incident_type_correct": 31,
+    "location_fuzzy_acc": 72.0,
+    "location_fuzzy_correct": 36,
+    "location_non_empty_acc": 96.3,
+    "location_non_empty_n": 27,
+    "mean_ms": 2381.5,
+    "p50_ms": 2407.4,
+    "p95_ms": 2956.0,
+    "per_source": {
+      "call": {
+        "n": 6,
+        "is_report_acc": 100.0,
+        "incident_type_acc": 83.33,
+        "location_fuzzy_acc": 100.0,
+        "p50_ms": 2880.9,
+        "p95_ms": 3201.4
+      },
+      "instagram": {
+        "n": 8,
+        "is_report_acc": 100.0,
+        "incident_type_acc": 100.0,
+        "location_fuzzy_acc": 100.0,
+        "p50_ms": 2485.7,
+        "p95_ms": 2750.8
+      },
+      "sms": {
+        "n": 12,
+        "is_report_acc": 91.67,
+        "incident_type_acc": 58.33,
+        "location_fuzzy_acc": 66.67,
+        "p50_ms": 2728.0,
+        "p95_ms": 3135.4
+      },
+      "telegram": {
+        "n": 8,
+        "is_report_acc": 100.0,
+        "incident_type_acc": 87.5,
+        "location_fuzzy_acc": 87.5,
+        "p50_ms": 2461.6,
+        "p95_ms": 2608.3
+      },
+      "x": {
+        "n": 16,
+        "is_report_acc": 12.5,
+        "incident_type_acc": 25.0,
+        "location_fuzzy_acc": 43.75,
+        "p50_ms": 2056.7,
+        "p95_ms": 2328.7
+      }
+    }
+  },
+  {
+    "model": "qwen2.5:3b",
+    "n": 50,
+    "errors": 0,
+    "is_report_acc": 92.0,
+    "is_report_correct": 46,
+    "is_report_precision": 87.1,
+    "is_report_recall": 100.0,
+    "is_report_f1": 93.1,
+    "incident_type_acc": 68.0,
+    "incident_type_correct": 34,
+    "location_fuzzy_acc": 82.0,
+    "location_fuzzy_correct": 41,
+    "location_non_empty_acc": 96.3,
+    "location_non_empty_n": 27,
+    "mean_ms": 4094.0,
+    "p50_ms": 3956.0,
+    "p95_ms": 5175.0,
+    "per_source": {
+      "call": {
+        "n": 6,
+        "is_report_acc": 100.0,
+        "incident_type_acc": 83.33,
+        "location_fuzzy_acc": 100.0,
+        "p50_ms": 4897.7,
+        "p95_ms": 5412.0
+      },
+      "instagram": {
+        "n": 8,
+        "is_report_acc": 100.0,
+        "incident_type_acc": 100.0,
+        "location_fuzzy_acc": 75.0,
+        "p50_ms": 4076.2,
+        "p95_ms": 4379.4
+      },
+      "sms": {
+        "n": 12,
+        "is_report_acc": 100.0,
+        "incident_type_acc": 66.67,
+        "location_fuzzy_acc": 66.67,
+        "p50_ms": 4408.8,
+        "p95_ms": 5475.2
+      },
+      "telegram": {
+        "n": 8,
+        "is_report_acc": 100.0,
+        "incident_type_acc": 100.0,
+        "location_fuzzy_acc": 100.0,
+        "p50_ms": 3883.2,
+        "p95_ms": 4181.3
+      },
+      "x": {
+        "n": 16,
+        "is_report_acc": 75.0,
+        "incident_type_acc": 31.25,
+        "location_fuzzy_acc": 81.25,
+        "p50_ms": 3612.7,
+        "p95_ms": 4462.6
+      }
+    }
+  }
+]
