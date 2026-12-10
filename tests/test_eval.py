@@ -143,3 +143,53 @@ async def test_evaluate_dataset_compares_two_models_mocked(tmp_path: Path):
     assert all(r["is_report_acc"] == 100.0 for r in reports)
     assert all(r["location_fuzzy_acc"] == 100.0 for r in reports)
     assert out_json.is_file()
+
+
+@pytest.mark.asyncio
+async def test_evaluate_dataset_saves_50_rows_and_matches_aggregate_accuracy(tmp_path: Path):
+    template_path = Path(__file__).resolve().parent.parent / "data" / "labels_template.json"
+
+    async def fake_extract(text: str, *, model: str | None = None, client=None):
+        is_rep = "aluva" in text.lower() or "flood" in text.lower()
+        return (
+            RawExtraction(
+                is_report=is_rep,
+                incident_type=IncidentType.flood if is_rep else IncidentType.none,
+                location_text="Aluva" if is_rep else None,
+                people_affected=None,
+                urgency_cues=[],
+                language="en",
+            ),
+            model or "qwen2.5:3b",
+            "v1",
+        )
+
+    out_json = tmp_path / "eval_50.json"
+    with patch("scripts.eval.extract_details", side_effect=fake_extract):
+        await evaluate_dataset(
+            template_path,
+            models=["qwen2.5:1.5b", "qwen2.5:3b"],
+            output_path=out_json,
+        )
+
+    saved = json.loads(out_json.read_text(encoding="utf-8"))
+    assert len(saved) == 2
+    for model_report in saved:
+        rows = model_report["rows"]
+        assert len(rows) == 50
+        assert [row["index"] for row in rows] == list(range(1, 51))
+        for row in rows:
+            assert set(row.keys()) == {
+                "index", "source", "text", "gold", "pred", "location_ok", "latency_ms"
+            }
+            assert set(row["gold"].keys()) == {"is_report", "incident_type", "location_text"}
+            assert set(row["pred"].keys()) == {"is_report", "incident_type", "location_text"}
+            assert isinstance(row["location_ok"], bool)
+            assert isinstance(row["latency_ms"], (int, float))
+        recomputed_acc = round(
+            sum(1 for row in rows if row["pred"]["is_report"] == row["gold"]["is_report"])
+            / len(rows)
+            * 100.0,
+            2,
+        )
+        assert recomputed_acc == model_report["is_report_acc"]

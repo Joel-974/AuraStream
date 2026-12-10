@@ -191,6 +191,7 @@ async def evaluate_model(
     verbose: bool = True,
 ) -> dict[str, Any]:
     samples: list[SampleEval] = []
+    rows: list[dict[str, Any]] = []
     total = len(records)
 
     if verbose:
@@ -241,6 +242,25 @@ async def evaluate_model(
                     error=err_msg,
                 )
             )
+            rows.append(
+                {
+                    "index": i,
+                    "source": source,
+                    "text": text,
+                    "gold": {
+                        "is_report": true_is_report,
+                        "incident_type": true_label,
+                        "location_text": true_loc,
+                    },
+                    "pred": {
+                        "is_report": pred_is_report,
+                        "incident_type": pred_label,
+                        "location_text": pred_loc,
+                    },
+                    "location_ok": loc_ok,
+                    "latency_ms": round(latency_ms, 1),
+                }
+            )
 
             if verbose:
                 ok_tag = "PASS" if (pred_is_report == true_is_report and pred_label == true_label) else "DIFF"
@@ -253,6 +273,7 @@ async def evaluate_model(
                 )
 
     metrics = compute_metrics(samples, model_name)
+    metrics["rows"] = rows
     if verbose:
         _print_model_summary(metrics)
     return metrics
@@ -325,7 +346,7 @@ async def evaluate_dataset(
     print_comparison_table(reports)
     if output_path is not None:
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(json.dumps(reports, indent=2), encoding="utf-8")
+        output_path.write_text(json.dumps(reports, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"Saved evaluation report to {output_path}")
     return reports
 
