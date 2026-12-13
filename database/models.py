@@ -1,10 +1,12 @@
+
 """
 SQLAlchemy ORM models for AuraStream persistence.
-Maps DisasterReportInput, ClassificationResult, and DecisionResult to PostgreSQL tables.
+Maps disaster reports, classifications, decisions, and incidents.
 """
 
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
 from sqlalchemy import (
     Boolean,
     DateTime,
@@ -20,7 +22,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
-# Use native JSONB on PostgreSQL and standard JSON on other backends (e.g. SQLite in tests)
+# Use JSONB on PostgreSQL and JSON on other database backends.
 JSON_VARIANT = JSON().with_variant(JSONB(), "postgresql")
 
 
@@ -29,7 +31,49 @@ def _utcnow() -> datetime:
 
 
 class Base(DeclarativeBase):
-    """Base declarative class for AuraStream SQLAlchemy models."""
+    """Base declarative class for AuraStream database models."""
+
+
+class Incident(Base):
+    """Persisted disaster incident containing multiple reports."""
+
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+
+    incident_id: Mapped[str] = mapped_column(
+        String(255), unique=True, nullable=False, index=True
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(50), nullable=False, default="active"
+    )
+
+    merged_into: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("incidents.id"),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        server_default=func.now(),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        onupdate=_utcnow,
+    )
+
+    reports: Mapped[List["DisasterReport"]] = relationship(
+        back_populates="incident"
+    )
 
 
 class DisasterReport(Base):
@@ -37,12 +81,20 @@ class DisasterReport(Base):
 
     __tablename__ = "disaster_reports"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    report_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
-    text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    report_timestamp: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
 
-    # Flattened LocationModel fields (optional)
+    report_id: Mapped[str] = mapped_column(
+        String(255), unique=True, nullable=False, index=True
+    )
+
+    text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    report_timestamp: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -50,19 +102,37 @@ class DisasterReport(Base):
     modalities_available: Mapped[List[str]] = mapped_column(
         JSON_VARIANT, nullable=False, default=lambda: ["text"]
     )
-    # Column is named "metadata" in DB; Python attribute is report_metadata to avoid Base.metadata collision
+
     report_metadata: Mapped[Dict[str, Any]] = mapped_column(
         "metadata", JSON_VARIANT, nullable=False, default=dict
     )
+
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        server_default=func.now(),
     )
 
+    # Existing Semester 1 relationships.
     classifications: Mapped[List["ClassificationResultRecord"]] = relationship(
         back_populates="report", cascade="all, delete-orphan"
     )
+
     decisions: Mapped[List["DecisionRecord"]] = relationship(
         back_populates="report", cascade="all, delete-orphan"
+    )
+
+    # New Module 6 incident relationship.
+    incident_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("incidents.id"),
+        nullable=True,
+        index=True,
+    )
+
+    incident: Mapped[Optional["Incident"]] = relationship(
+        back_populates="reports"
     )
 
 
@@ -71,24 +141,52 @@ class ClassificationResultRecord(Base):
 
     __tablename__ = "classification_results"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    report_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("disaster_reports.id", ondelete="CASCADE"), nullable=False, index=True
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
     )
-    status: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
-    predicted_label: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, index=True)
-    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+
+    report_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("disaster_reports.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(50), nullable=False, index=True
+    )
+
+    predicted_label: Mapped[Optional[str]] = mapped_column(
+        String(128), nullable=True, index=True
+    )
+
+    confidence: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.0
+    )
+
     class_probabilities: Mapped[Dict[str, float]] = mapped_column(
         JSON_VARIANT, nullable=False, default=dict
     )
-    model_version: Mapped[str] = mapped_column(String(128), nullable=False, default="unknown")
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+
+    model_version: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="unknown"
     )
 
-    report: Mapped["DisasterReport"] = relationship(back_populates="classifications")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        server_default=func.now(),
+    )
+
+    report: Mapped["DisasterReport"] = relationship(
+        back_populates="classifications"
+    )
+
     decision: Mapped[Optional["DecisionRecord"]] = relationship(
-        back_populates="classification", uselist=False, cascade="all, delete-orphan"
+        back_populates="classification",
+        uselist=False,
+        cascade="all, delete-orphan",
     )
 
 
@@ -97,25 +195,51 @@ class DecisionRecord(Base):
 
     __tablename__ = "decisions"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    report_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("disaster_reports.id", ondelete="CASCADE"), nullable=False, index=True
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
     )
+
+    report_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("disaster_reports.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
     classification_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("classification_results.id", ondelete="CASCADE"),
         unique=True,
         nullable=False,
     )
-    suggested_priority: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+
+    suggested_priority: Mapped[str] = mapped_column(
+        String(50), nullable=False, index=True
+    )
+
     human_review_required: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, index=True
     )
-    reason_codes: Mapped[List[str]] = mapped_column(JSON_VARIANT, nullable=False, default=list)
-    explanation: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    decided_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+
+    reason_codes: Mapped[List[str]] = mapped_column(
+        JSON_VARIANT, nullable=False, default=list
     )
 
-    report: Mapped["DisasterReport"] = relationship(back_populates="decisions")
-    classification: Mapped["ClassificationResultRecord"] = relationship(back_populates="decision")
+    explanation: Mapped[str] = mapped_column(
+        Text, nullable=False, default=""
+    )
+
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        server_default=func.now(),
+    )
+
+    report: Mapped["DisasterReport"] = relationship(
+        back_populates="decisions"
+    )
+
+    classification: Mapped["ClassificationResultRecord"] = relationship(
+        back_populates="decision"
+    )
