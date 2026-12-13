@@ -60,3 +60,9 @@ media/images/*
 !media/images/sample_flood_car.jpg
 data/calls/*.wav
 data/calls/*_16k.wav
+
+# Local vendored packages & logs
+.pkgs/
+*.log
+install_log.txt
+phase0_output.txt

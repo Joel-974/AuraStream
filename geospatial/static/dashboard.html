@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AuraStream — Kerala Disaster Command Map</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --panel-elev: #172033;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --cyan: #22d3ee;
+      --emerald: #10b981;
+      --blue: #38bdf8;
+      --orange: #f97316;
+      --indigo: #818cf8;
+      --crimson: #ef4444;
+      --amber: #f59e0b;
+      --yellow: #eab308;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Header KPI Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 18px;
+      background: linear-gradient(90deg, #0b1220 0%, #111827 100%);
+      border-bottom: 1px solid var(--border);
+      z-index: 1000;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #0ea5e9, #10b981);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #06101a;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.25);
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .kpi-strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .kpi-card {
+      background: var(--panel-elev);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      min-width: 128px;
+    }
+
+    .kpi-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .kpi-value {
+      font-size: 17px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: var(--text);
+    }
+
+    .kpi-sub {
+      font-size: 10px;
+      color: var(--cyan);
+    }
+
+    .ws-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      background: rgba(16, 185, 129, 0.12);
+      color: #6ee7b7;
+    }
+
+    .ws-pill.offline {
+      border-color: rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.12);
+      color: #fcd34d;
+    }
+
+    .ws-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+      animation: livePulse 1.8s infinite;
+    }
+
+    .ws-pill.offline .ws-dot {
+      background: var(--amber);
+      animation: none;
+    }
+
+    @keyframes livePulse {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    /* Main Workspace */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+
+    #map {
+      flex: 1;
+      height: 100%;
+      background: #060911;
+    }
+
+    /* Right Drawer */
+    .drawer {
+      width: 410px;
+      max-width: 42vw;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .drawer-section {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .layer-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .layer-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-elev);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .layer-btn.inactive {
+      opacity: 0.42;
+      background: transparent;
+    }
+
+    .swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .incident-feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .incident-card {
+      background: var(--panel-elev);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--crimson);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .incident-card.sev-high { border-left-color: var(--crimson); }
+    .incident-card.sev-med { border-left-color: var(--amber); }
+    .incident-card.sev-low { border-left-color: var(--yellow); }
+    .incident-card.is-resolved {
+      border-left-color: #4b5563;
+      opacity: 0.72;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .type-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .status-pill {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.05em;
+    }
+
+    .status-open { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+    .status-dispatched { background: rgba(34, 211, 238, 0.16); color: #67e8f9; }
+    .status-resolved { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+
+    .loc-line {
+      font-size: 12px;
+      color: #d1d5db;
+    }
+
+    .sev-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+    }
+
+    .sev-track {
+      flex: 1;
+      height: 6px;
+      background: #0b1220;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .sev-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .meta-chip {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 2px 7px;
+      border-radius: 5px;
+      color: #e5e7eb;
+    }
+
+    .routes-box {
+      background: rgba(9, 13, 22, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .route-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+    }
+
+    .route-name {
+      color: #e5e7eb;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .route-eta {
+      color: var(--cyan);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #1f2937;
+      color: var(--text);
+      transition: background 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) { background: #374151; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-resolve {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+    }
+    .btn-resolve:hover:not(:disabled) {
+      background: rgba(16, 185, 129, 0.28);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 36px 14px;
+      color: var(--muted);
+      font-size: 13px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+    }
+
+    /* Custom Leaflet markers */
+    .station-marker {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #090d16;
+      border: 2px solid rgba(255, 255, 255, 0.88);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    }
+    .station-hospital { background: var(--blue); }
+    .station-fire_station { background: var(--orange); }
+    .station-police { background: var(--indigo); color: #fff; }
+    .station-ndrf_hub { background: var(--emerald); }
+
+    .incident-pin-wrap {
+      position: relative;
+      width: 28px;
+      height: 28px;
+    }
+    .incident-pulse {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      animation: incPulse 1.8s ease-out infinite;
+    }
+    .incident-core {
+      position: absolute;
+      inset: 5px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.8);
+    }
+    .incident-cluster-badge {
+      position: absolute;
+      top: -9px;
+      right: -32px;
+      background: #090d16;
+      color: #f9fafb;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      padding: 1px 6px;
+      font-size: 9px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+    }
+
+    @keyframes incPulse {
+      0% { transform: scale(0.7); opacity: 0.85; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+      background: #111827;
+      color: #f3f4f6;
+      border: 1px solid #374151;
+    }
+
+    @media (max-width: 920px) {
+      .workspace { flex-direction: column; }
+      .drawer { width: 100%; max-width: 100%; height: 45%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">A</div>
+        <div>
+          <div class="brand-title">AuraStream // Kerala Disaster Command</div>
+          <div class="brand-sub">PostGIS Spatiotemporal Clustering + OSRM Emergency Dispatch</div>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Active Incidents</div>
+          <div class="kpi-value" id="kpi-active">0</div>
+          <div class="kpi-sub" id="kpi-resolved-sub">0 resolved</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Clustered Reports</div>
+          <div class="kpi-value" id="kpi-reports">0</div>
+          <div class="kpi-sub" id="kpi-dedup-sub">0% deduplicated</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Dispatched Units</div>
+          <div class="kpi-value" id="kpi-units">0</div>
+          <div class="kpi-sub">Active responder routes</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Dispatch ETA</div>
+          <div class="kpi-value" id="kpi-eta">—</div>
+          <div class="kpi-sub">OSRM road network</div>
+        </div>
+        <div class="ws-pill offline" id="ws-status">
+          <span class="ws-dot"></span>
+          <span id="ws-status-text">CONNECTING</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <div id="map"></div>
+
+      <aside class="drawer">
+        <div class="drawer-section">
+          <div class="section-title">
+            <span>Map Layers</span>
+            <span id="resource-count-label">0 stations</span>
+          </div>
+          <div class="layer-toggles">
+            <button class="layer-btn" data-layer="hospital" onclick="toggleLayer('hospital', this)">
+              <span class="swatch" style="background: var(--blue)"></span> Hospitals
+            </button>
+            <button class="layer-btn" data-layer="fire_station" onclick="toggleLayer('fire_station', this)">
+              <span class="swatch" style="background: var(--orange)"></span> Fire Rescue
+            </button>
+            <button class="layer-btn" data-layer="police" onclick="toggleLayer('police', this)">
+              <span class="swatch" style="background: var(--indigo)"></span> Police
+            </button>
+            <button class="layer-btn" data-layer="ndrf_hub" onclick="toggleLayer('ndrf_hub', this)">
+              <span class="swatch" style="background: var(--emerald)"></span> NDRF Hubs
+            </button>
+            <button class="layer-btn" data-layer="routes" onclick="toggleLayer('routes', this)">
+              <span class="swatch" style="background: var(--cyan)"></span> Routes
+            </button>
+          </div>
+        </div>
+
+        <div class="drawer-section" style="padding-bottom: 8px;">
+          <div class="section-title" style="margin-bottom: 0;">
+            <span>Live Incident Feed</span>
+            <span id="incident-feed-count">0 incidents</span>
+          </div>
+        </div>
+
+        <div class="incident-feed" id="incident-feed">
+          <div class="empty-state">
+            Waiting for Kerala disaster intelligence stream...
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const KERALA_CENTER = [10.35, 76.45];
+    const KERALA_BOUNDS = L.latLngBounds([7.80, 74.30], [13.20, 77.90]);
+
+    const map = L.map("map", {
+      center: KERALA_CENTER,
+      zoom: 8,
+      minZoom: 7,
+      maxZoom: 18,
+      maxBounds: KERALA_BOUNDS,
+      maxBoundsViscosity: 0.75,
+    });
+
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      subdomains: "abcd",
+      maxZoom: 19,
+    }).addTo(map);
+
+    const layerGroups = {
+      hospital: L.layerGroup().addTo(map),
+      fire_station: L.layerGroup().addTo(map),
+      police: L.layerGroup().addTo(map),
+      ndrf_hub: L.layerGroup().addTo(map),
+      routes: L.layerGroup().addTo(map),
+      incidents: L.layerGroup().addTo(map),
+    };
+
+    const layerVisibility = {
+      hospital: true,
+      fire_station: true,
+      police: true,
+      ndrf_hub: true,
+      routes: true,
+    };
+
+    const state = {
+      resources: new Map(),
+      incidents: new Map(),
+      incidentMarkers: new Map(),
+    };
+
+    function toggleLayer(name, btn) {
+      layerVisibility[name] = !layerVisibility[name];
+      if (layerVisibility[name]) {
+        layerGroups[name].addTo(map);
+        btn.classList.remove("inactive");
+      } else {
+        map.removeLayer(layerGroups[name]);
+        btn.classList.add("inactive");
+      }
+    }
+
+    function escapeHtml(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function severityColor(score) {
+      if (score >= 7.5) return "#ef4444";
+      if (score >= 5.5) return "#f59e0b";
+      return "#eab308";
+    }
+
+    function severityClass(score) {
+      if (score >= 7.5) return "sev-high";
+      if (score >= 5.5) return "sev-med";
+      return "sev-low";
+    }
+
+    function stationSymbol(type) {
+      if (type === "hospital") return "+";
+      if (type === "fire_station") return "F";
+      if (type === "police") return "P";
+      if (type === "ndrf_hub") return "★";
+      return "•";
+    }
+
+    function routeStrokeColor(resourceType) {
+      if (resourceType === "ndrf_hub") return "#10b981";
+      if (resourceType === "fire_station") return "#f97316";
+      if (resourceType === "hospital") return "#38bdf8";
+      if (resourceType === "police") return "#818cf8";
+      return "#22d3ee";
+    }
+
+    function renderResources() {
+      ["hospital", "fire_station", "police", "ndrf_hub"].forEach((t) => {
+        layerGroups[t].clearLayers();
+      });
+
+      for (const res of state.resources.values()) {
+        const grp = layerGroups[res.resource_type];
+        if (!grp) continue;
+
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="station-marker station-${escapeHtml(res.resource_type)}">${stationSymbol(res.resource_type)}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        });
+
+        const marker = L.marker([res.lat, res.lon], { icon }).bindPopup(`
+          <div style="min-width:190px;font-size:12px;">
+            <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(res.name)}</div>
+            <div>Type: <b>${escapeHtml(res.resource_type.replace("_", " ").toUpperCase())}</b></div>
+            <div>District: <b>${escapeHtml(res.district)}</b></div>
+            <div>Units Available: <b>${res.available_units} / ${res.total_units}</b></div>
+            ${res.contact_phone ? `<div>Phone: ${escapeHtml(res.contact_phone)}</div>` : ""}
+          </div>
+        `);
+        marker.addTo(grp);
+      }
+
+      document.getElementById("resource-count-label").textContent = `${state.resources.size} stations`;
+    }
+
+    function sortedIncidents() {
+      const rank = { open: 0, dispatched: 1, resolved: 2 };
+      return Array.from(state.incidents.values()).sort((a, b) => {
+        const ra = rank[a.status] ?? 9;
+        const rb = rank[b.status] ?? 9;
+        if (ra !== rb) return ra - rb;
+        if (b.severity_score !== a.severity_score) return b.severity_score - a.severity_score;
+        return new Date(b.last_updated_at) - new Date(a.last_updated_at);
+      });
+    }
+
+    function renderIncidentsAndRoutes() {
+      layerGroups.incidents.clearLayers();
+      layerGroups.routes.clearLayers();
+      state.incidentMarkers.clear();
+
+      const incidents = sortedIncidents();
+
+      for (const inc of incidents) {
+        const isResolved = inc.status === "resolved";
+        const color = isResolved ? "#6b7280" : severityColor(inc.severity_score);
+        const clusterBadge = inc.report_count > 1
+          ? `<span class="incident-cluster-badge">${inc.report_count} reports fused</span>`
+          : "";
+
+        const icon = L.divIcon({
+          className: "",
+          html: `
+            <div class="incident-pin-wrap">
+              ${isResolved ? "" : `<div class="incident-pulse" style="background:${color};"></div>`}
+              <div class="incident-core" style="background:${color};"></div>
+              ${clusterBadge}
+            </div>
+          `,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        });
+
+        const marker = L.marker([inc.centroid_lat, inc.centroid_lon], { icon }).bindPopup(`
+          <div style="min-width:210px;font-size:12px;">
+            <div style="font-weight:700;text-transform:uppercase;margin-bottom:4px;">
+              ${escapeHtml(inc.incident_type.replace("_", " "))} (${escapeHtml(inc.status)})
+            </div>
+            <div>District: <b>${escapeHtml(inc.district || "Kerala")}</b></div>
+            ${inc.location_text ? `<div>Location: ${escapeHtml(inc.location_text)}</div>` : ""}
+            <div>Severity: <b>${inc.severity_score.toFixed(1)} / 10</b></div>
+            <div>Reports Fused: <b>${inc.report_count}</b></div>
+            <div>People Affected Est: <b>${inc.people_affected_est}</b></div>
+          </div>
+        `);
+        marker.addTo(layerGroups.incidents);
+        state.incidentMarkers.set(inc.id, marker);
+
+        if (!isResolved && Array.isArray(inc.dispatch_routes)) {
+          for (const route of inc.dispatch_routes) {
+            const coords = route.route_geojson && Array.isArray(route.route_geojson.coordinates)
+              ? route.route_geojson.coordinates.map(([lon, lat]) => [lat, lon])
+              : [];
+            if (coords.length < 2) continue;
+
+            const km = (route.distance_meters / 1000).toFixed(1);
+            const mins = Math.max(1, Math.round(route.eta_seconds / 60));
+            const line = L.polyline(coords, {
+              color: routeStrokeColor(route.resource_type),
+              weight: 4,
+              opacity: 0.85,
+              dashArray: "7 5",
+            }).bindTooltip(
+              `${escapeHtml(route.resource_name)} • ${km} km • ${mins} mins`,
+              { sticky: true }
+            );
+            line.addTo(layerGroups.routes);
+          }
+        }
+      }
+
+      renderIncidentFeed(incidents);
+      renderKpis(incidents);
+    }
+
+    function renderKpis(incidents) {
+      const active = incidents.filter((i) => i.status !== "resolved");
+      const resolved = incidents.length - active.length;
+      const totalReports = incidents.reduce((acc, i) => acc + (i.report_count || 1), 0);
+      const fusedRatio = totalReports > 0
+        ? Math.round(((totalReports - incidents.length) / totalReports) * 100)
+        : 0;
+
+      let activeRoutesCount = 0;
+      let etaSum = 0;
+      for (const inc of active) {
+        const routes = inc.dispatch_routes || [];
+        activeRoutesCount += routes.length;
+        for (const r of routes) etaSum += (r.eta_seconds || 0);
+      }
+      const avgEtaText = activeRoutesCount > 0
+        ? `${Math.max(1, Math.round((etaSum / activeRoutesCount) / 60))} min`
+        : "—";
+
+      document.getElementById("kpi-active").textContent = active.length;
+      document.getElementById("kpi-resolved-sub").textContent = `${resolved} resolved`;
+      document.getElementById("kpi-reports").textContent = totalReports;
+      document.getElementById("kpi-dedup-sub").textContent = `${Math.max(0, fusedRatio)}% deduplicated`;
+      document.getElementById("kpi-units").textContent = activeRoutesCount;
+      document.getElementById("kpi-eta").textContent = avgEtaText;
+      document.getElementById("incident-feed-count").textContent = `${incidents.length} incidents`;
+    }
+
+    function renderIncidentFeed(incidents) {
+      const feed = document.getElementById("incident-feed");
+      if (!incidents.length) {
+        feed.innerHTML = `<div class="empty-state">No Kerala incidents reported yet. Run <code>scripts/demo_kerala.py</code> to stream live alerts.</div>`;
+        return;
+      }
+
+      feed.innerHTML = incidents.map((inc) => {
+        const isResolved = inc.status === "resolved";
+        const sevPct = Math.min(100, Math.max(0, (inc.severity_score / 10) * 100));
+        const sevClr = severityColor(inc.severity_score);
+        const cues = (inc.reports_summary && inc.reports_summary.urgency_cues) || [];
+        const routes = inc.dispatch_routes || [];
+
+        const routesHtml = routes.length
+          ? `<div class="routes-box">
+              ${routes.map((r) => {
+                const km = (r.distance_meters / 1000).toFixed(1);
+                const mins = Math.max(1, Math.round(r.eta_seconds / 60));
+                return `
+                  <div class="route-item">
+                    <span class="route-name" title="${escapeHtml(r.resource_name)}">${escapeHtml(r.resource_name)}</span>
+                    <span class="route-eta">${km} km · ${mins}m</span>
+                  </div>
+                `;
+              }).join("")}
+            </div>`
+          : `<div class="meta-row"><span class="meta-chip">Pending dispatch assignment</span></div>`;
+
+        return `
+          <div class="incident-card ${severityClass(inc.severity_score)} ${isResolved ? "is-resolved" : ""}">
+            <div class="card-top">
+              <div class="type-badge">${escapeHtml(inc.incident_type.replace("_", " "))}</div>
+              <span class="status-pill status-${escapeHtml(inc.status)}">${escapeHtml(inc.status)}</span>
+            </div>
+            <div class="loc-line">
+              <b>${escapeHtml(inc.district || "Kerala")}</b>${inc.location_text ? ` — ${escapeHtml(inc.location_text)}` : ""}
+            </div>
+            <div class="sev-row">
+              <span>Severity</span>
+              <div class="sev-track"><div class="sev-fill" style="width:${sevPct}%;background:${sevClr};"></div></div>
+              <b>${inc.severity_score.toFixed(1)}</b>
+            </div>
+            <div class="meta-row">
+              <span class="meta-chip">${inc.report_count} report${inc.report_count > 1 ? "s fused" : ""}</span>
+              <span class="meta-chip">${inc.people_affected_est} affected est.</span>
+              ${cues.slice(0, 3).map((c) => `<span class="meta-chip">${escapeHtml(c)}</span>`).join("")}
+            </div>
+            ${routesHtml}
+            <div class="card-actions">
+              <button class="btn" onclick="focusIncident('${inc.id}')">Focus on Map</button>
+              <button class="btn btn-resolve" ${isResolved ? "disabled" : ""} onclick="resolveIncident('${inc.id}')">
+                ${isResolved ? "Resolved" : "Mark Resolved"}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function focusIncident(id) {
+      const inc = state.incidents.get(id);
+      if (!inc) return;
+      map.flyTo([inc.centroid_lat, inc.centroid_lon], 13, { duration: 0.7 });
+      const marker = state.incidentMarkers.get(id);
+      if (marker) marker.openPopup();
+    }
+
+    async function refreshResources() {
+      try {
+        const resp = await fetch("/v1/geospatial/resources");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const items = Array.isArray(data) ? data : (data.resources || []);
+        state.resources.clear();
+        for (const r of items) state.resources.set(r.id, r);
+        renderResources();
+      } catch (_) {}
+    }
+
+    async function resolveIncident(id) {
+      try {
+        const resp = await fetch(`/v1/geospatial/incidents/${id}/resolve`, { method: "POST" });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data.incident) {
+          state.incidents.set(data.incident.id, data.incident);
+          renderIncidentsAndRoutes();
+        }
+        await refreshResources();
+      } catch (err) {
+        console.error("Failed to resolve incident:", err);
+      }
+    }
+
+    function setWsStatus(online) {
+      const pill = document.getElementById("ws-status");
+      const label = document.getElementById("ws-status-text");
+      if (online) {
+        pill.classList.remove("offline");
+        label.textContent = "LIVE";
+      } else {
+        pill.classList.add("offline");
+        label.textContent = "RECONNECTING";
+      }
+    }
+
+    function connectWebSocket() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/ws/incidents`);
+
+      ws.onopen = () => setWsStatus(true);
+
+      ws.onmessage = async (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "snapshot") {
+          state.resources.clear();
+          for (const r of (msg.resources || [])) state.resources.set(r.id, r);
+          state.incidents.clear();
+          for (const inc of (msg.incidents || [])) state.incidents.set(inc.id, inc);
+          renderResources();
+          renderIncidentsAndRoutes();
+        } else if (msg.type === "incident_update" || msg.type === "incident_resolved") {
+          if (msg.incident) {
+            state.incidents.set(msg.incident.id, msg.incident);
+            renderIncidentsAndRoutes();
+          }
+          await refreshResources();
+        }
+      };
+
+      ws.onclose = () => {
+        setWsStatus(false);
+        setTimeout(connectWebSocket, 2000);
+      };
+
+      ws.onerror = () => ws.close();
+    }
+
+    connectWebSocket();
+  </script>
+</body>
+</html>

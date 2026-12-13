@@ -1,0 +1,112 @@
+[
+  {
+    "tweet_id": "2000000001",
+    "user_id": "777001",
+    "text": "Massive landslide swept away houses near Meppadi, Wayanad! At least 8 people trapped under mud, urgent NDRF rescue needed #Wayanad #landslide",
+    "created_at": "2026-07-30T06:05:00Z",
+    "lang": "en",
+    "lat": 11.5553,
+    "lon": 76.1353,
+    "label": "landslide",
+    "is_report": true
+  },
+  {
+    "tweet_id": "2000000002",
+    "user_id": "777002",
+    "text": "Road completely blocked by landslide debris near Meppadi town bridge, 5 families stranded and missing #SOS #Wayanad",
+    "created_at": "2026-07-30T06:11:00Z",
+    "lang": "en",
+    "lat": 11.5568,
+    "lon": 76.1365,
+    "label": "landslide",
+    "is_report": true
+  },
+  {
+    "tweet_id": "2000000003",
+    "user_id": "777003",
+    "text": "Second mudslide reported at Chooralmala near Meppadi! Water and boulders rushing down hill, send fire force and ambulances immediately.",
+    "created_at": "2026-07-30T06:18:00Z",
+    "lang": "en",
+    "lat": null,
+    "lon": null,
+    "label": "landslide",
+    "is_report": true
+  },
+  {
+    "tweet_id": "2000000004",
+    "user_id": "777004",
+    "text": "Severe flooding in Kuttanad, Alappuzha. Bund breached and 12 residents trapped on upper floors, boats needed urgently #KeralaFloods",
+    "created_at": "2026-07-30T06:30:00Z",
+    "lang": "en",
+    "lat": 9.4275,
+    "lon": 76.4375,
+    "label": "flood",
+    "is_report": true
+  },
+  {
+    "tweet_id": "2000000005",
+    "user_id": "777005",
+    "text": "Periyar river overflowing in Aluva, Ernakulam! Market road submerged and cars floating near bridge.",
+    "created_at": "2026-07-30T06:42:00Z",
+    "lang": "en",
+    "lat": null,
+    "lon": null,
+    "label": "flood",
+    "is_report": true
+  },
+  {
+    "tweet_id": "2000000006",
+    "user_id": "777006",
+    "text": "Major warehouse fire near Fort Kochi harbour! Heavy smoke and flames spreading rapidly, 3 workers injured #fire",
+    "created_at": "2026-07-30T07:00:00Z",
+    "lang": "en",
+    "lat": 9.9658,
+    "lon": 76.2421,
+    "label": "fire",
+    "is_report": true
+  },
+  {
+    "tweet_id": "2000000007",
+    "user_id": "777007",
+    "text": "Old commercial building collapsed near Thampanoor, Thiruvananthapuram after heavy rain! 6 people feared trapped under rubble.",
+    "created_at": "2026-07-30T07:15:00Z",
+    "lang": "en",
+    "lat": 8.4888,
+    "lon": 76.9532,
+    "label": "building_collapse",
+    "is_report": true
+  },
+  {
+    "tweet_id": "2000000008",
+    "user_id": "777008",
+    "text": "Serious bus accident on MC Road near Kottayam town. 4 passengers critically injured, need ambulance immediately!",
+    "created_at": "2026-07-30T07:28:00Z",
+    "lang": "en",
+    "lat": 9.5916,
+    "lon": 76.5222,
+    "label": "accident",
+    "is_report": true
+  },
+  {
+    "tweet_id": "2000000009",
+    "user_id": "777009",
+    "text": "Critical medical emergency at Pala relief camp, Kottayam. Elderly patient having severe chest pain, urgent ambulance needed.",
+    "created_at": "2026-07-30T07:40:00Z",
+    "lang": "en",
+    "lat": null,
+    "lon": null,
+    "label": "medical",
+    "is_report": true
+  },
+  {
+    "tweet_id": "2000000010",
+    "user_id": "777010",
+    "text": "Waterlogging on Anna Salai in Chennai after overnight showers, heavy traffic near Gemini flyover.",
+    "created_at": "2026-07-30T07:50:00Z",
+    "lang": "en",
+    "lat": 13.0827,
+    "lon": 80.2707,
+    "label": "flood",
+    "is_report": true
+  }
+]

@@ -128,9 +128,21 @@ async def test_worker_process_event_lifecycle():
 
         # Outbox event marked done
         outbox_row = (await session.execute(
-            select(OutboxEvent).where(OutboxEvent.report_id == report_id)
+            select(OutboxEvent).where(
+                OutboxEvent.report_id == report_id,
+                OutboxEvent.topic == "reports.raw",
+            )
         )).scalar_one()
         assert outbox_row.status == "done"
+
+        # Downstream geospatial event published
+        extracted_outbox = (await session.execute(
+            select(OutboxEvent).where(
+                OutboxEvent.report_id == report_id,
+                OutboxEvent.topic == "reports.extracted",
+            )
+        )).scalar_one()
+        assert extracted_outbox.status == "pending"
 
         # ExtractedDetails row exists and contains structured fields
         extracted_row = (await session.execute(

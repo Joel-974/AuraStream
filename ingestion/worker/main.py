@@ -28,6 +28,7 @@ from ingestion.db import get_session
 from ingestion.logging import setup_structured_logging
 from ingestion.models import ExtractedDetails, RawReport
 from ingestion.worker.extract import extract_details
+from shared.schemas import IncidentType, ReportExtractedEvent
 
 setup_structured_logging(service_name="intelligence-worker")
 logger = logging.getLogger("aurastream.worker")
@@ -155,6 +156,29 @@ async def process_event(event: dict) -> bool:
                 .where(RawReport.id == report_id)
                 .values(status="done")
             )
+
+            # Publish downstream geospatial routing event atomically in same transaction
+            if extracted.is_report and extracted.incident_type != IncidentType.none:
+                extracted_event = ReportExtractedEvent(
+                    report_id=report_id,
+                    extracted_id=details.id,
+                    incident_type=extracted.incident_type,
+                    location_text=extracted.location_text,
+                    people_affected=extracted.people_affected,
+                    urgency_cues=list(extracted.urgency_cues or []),
+                    lat=payload.get("lat"),
+                    lon=payload.get("lon"),
+                    received_at=payload.get("received_at"),
+                    text=payload.get("text"),
+                    transcript=audio_transcript,
+                    image_caption=image_caption,
+                )
+                await event_bus.publish(
+                    topic="reports.extracted",
+                    payload=extracted_event.model_dump(mode="json"),
+                    session=session,
+                    report_id=report_id,
+                )
 
             # Ack outbox event
             await event_bus.ack(uuid.UUID(str(event_id)), session=session)

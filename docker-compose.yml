@@ -74,5 +74,24 @@ services:
       OLLAMA_URL:   ${OLLAMA_URL:-http://host.docker.internal:11434}
     profiles: ["phase4"]
 
+  # ------------------------------------------------------------------ #
+  #  Geospatial Routing Worker — Geospatial Phase 3+                   #
+  # ------------------------------------------------------------------ #
+  geospatial-worker:
+    build:
+      context: .
+      dockerfile: ingestion/worker/Dockerfile
+    command: ["python", "-m", "geospatial.worker"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL:         postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD:-aura_secret}@db:5432/${POSTGRES_DB:-aurastream}
+      OSRM_BASE_URL:        ${OSRM_BASE_URL:-https://router.project-osrm.org}
+      OSRM_TIMEOUT_SECONDS: ${OSRM_TIMEOUT_SECONDS:-5.0}
+    profiles: ["phase4", "geospatial"]
+
 volumes:
   pgdata:

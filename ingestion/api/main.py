@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 # Load environment configuration
 load_dotenv()
 
+from geospatial.api import router as geospatial_router, ws_manager
 from ingestion.api.routes import router
 from ingestion.api.webhooks import router as webhooks_router
 from ingestion.db import get_engine
@@ -31,6 +32,7 @@ async def lifespan(app: FastAPI):
     engine = get_engine()
     yield
     logger.info("AuraStream Ingestion API shutting down...")
+    await ws_manager.stop_poller()
     await engine.dispose()
 
 
@@ -51,6 +53,7 @@ app.add_middleware(
 
 app.include_router(router)
 app.include_router(webhooks_router)
+app.include_router(geospatial_router)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ Single source of truth: API, bot, worker, adapters all import from here.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Optional
 
@@ -39,6 +39,25 @@ class IncidentType(str, Enum):
     medical            = "medical"
     other              = "other"
     none               = "none"
+
+
+class ResourceType(str, Enum):
+    hospital     = "hospital"
+    fire_station = "fire_station"
+    police       = "police"
+    ndrf_hub     = "ndrf_hub"
+
+
+class IncidentStatus(str, Enum):
+    open       = "open"
+    dispatched = "dispatched"
+    resolved   = "resolved"
+
+
+class DispatchStatus(str, Enum):
+    recommended = "recommended"
+    dispatched  = "dispatched"
+    arrived     = "arrived"
 
 
 # ---------------------------------------------------------------------------
@@ -104,3 +123,71 @@ class OutboxEvent(BaseModel):
     locked_at:  Optional[datetime] = None
     attempts:   int           = 0
     status:     str           = "pending"   # pending | done | failed
+
+
+# ---------------------------------------------------------------------------
+# Geospatial Routing & Incident Management
+# ---------------------------------------------------------------------------
+
+class EmergencyResourceSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id:              uuid.UUID     = Field(default_factory=uuid.uuid4)
+    name:            str
+    resource_type:   ResourceType
+    district:        str
+    lat:             float         = Field(..., ge=-90.0, le=90.0)
+    lon:             float         = Field(..., ge=-180.0, le=180.0)
+    total_units:     int           = Field(default=1, ge=0)
+    available_units: int           = Field(default=1, ge=0)
+    contact_phone:   Optional[str] = None
+    is_active:       bool          = True
+
+
+class IncidentSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id:                  uuid.UUID      = Field(default_factory=uuid.uuid4)
+    incident_type:       IncidentType
+    status:              IncidentStatus = IncidentStatus.open
+    severity_score:      float          = Field(default=0.0, ge=0.0, le=10.0)
+    district:            Optional[str]  = None
+    location_text:       Optional[str]  = None
+    centroid_lat:        float          = Field(..., ge=-90.0, le=90.0)
+    centroid_lon:        float          = Field(..., ge=-180.0, le=180.0)
+    report_count:        int            = Field(default=1, ge=1)
+    people_affected_est: int            = Field(default=0, ge=0)
+    first_seen_at:       datetime       = Field(default_factory=lambda: datetime.now(timezone.utc))
+    last_updated_at:     datetime       = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class DispatchRouteSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id:              uuid.UUID      = Field(default_factory=uuid.uuid4)
+    incident_id:     uuid.UUID
+    resource_id:     uuid.UUID
+    distance_meters: float          = Field(..., ge=0.0)
+    eta_seconds:     float          = Field(..., ge=0.0)
+    route_geojson:   dict[str, Any] = Field(..., description="GeoJSON LineString of the road path")
+    status:          DispatchStatus = DispatchStatus.recommended
+    created_at:      datetime       = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class ReportExtractedEvent(BaseModel):
+    """Outbox payload published to topic 'reports.extracted' after AI extraction."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    report_id:       uuid.UUID
+    extracted_id:    uuid.UUID
+    incident_type:   IncidentType
+    location_text:   Optional[str]      = None
+    people_affected: Optional[int]      = None
+    urgency_cues:    list[str]          = Field(default_factory=list)
+    lat:             Optional[float]    = None
+    lon:             Optional[float]    = None
+    received_at:     Optional[datetime] = None
+    text:            Optional[str]      = None
+    transcript:      Optional[str]      = None
+    image_caption:   Optional[str]      = None
