@@ -18,6 +18,7 @@ from sqlalchemy import engine_from_config, pool
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 # Import all models so Alembic sees their metadata.
+from ingestion.db import build_database_url
 from ingestion.models import Base  # noqa: F401  (registers all tables)
 
 config = context.config
@@ -33,14 +34,10 @@ def _get_url() -> str:
     Build a *synchronous* psycopg2 URL for the Alembic CLI.
     The app uses asyncpg; we swap the driver here for migration-only use.
     """
-    url = os.environ.get("DATABASE_URL", "")
-    if not url:
-        raise RuntimeError("Set DATABASE_URL before running alembic commands.")
-    # Replace asyncpg driver with psycopg2 for sync Alembic CLI
-    return (
-        url.replace("postgresql+asyncpg://", "postgresql+psycopg2://")
-           .replace("postgresql://", "postgresql+psycopg2://")
-    )
+    try:
+        return build_database_url(async_driver=False)
+    except RuntimeError as exc:
+        raise RuntimeError("Set DATABASE_URL (or AURASTREAM_DB_*) before running alembic commands.") from exc
 
 
 def run_migrations_offline() -> None:

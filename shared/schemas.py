@@ -52,6 +52,7 @@ class IncidentStatus(str, Enum):
     open       = "open"
     dispatched = "dispatched"
     resolved   = "resolved"
+    merged     = "merged"
 
 
 class DispatchStatus(str, Enum):
@@ -148,8 +149,10 @@ class IncidentSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id:                  uuid.UUID      = Field(default_factory=uuid.uuid4)
+    incident_code:       Optional[str]  = None
     incident_type:       IncidentType
     status:              IncidentStatus = IncidentStatus.open
+    merged_into:         Optional[uuid.UUID] = None
     severity_score:      float          = Field(default=0.0, ge=0.0, le=10.0)
     district:            Optional[str]  = None
     location_text:       Optional[str]  = None

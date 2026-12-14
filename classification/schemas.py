@@ -4,8 +4,12 @@ Defines strict data contracts for incoming disaster reports and outgoing decisio
 """
 
 from typing import Dict, List, Optional, Any
-from datetime import datetime
+from datetime import datetime, timezone
 from pydantic import BaseModel, Field, field_validator
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 class LocationModel(BaseModel):
@@ -22,7 +26,7 @@ class DisasterReportInput(BaseModel):
     """
     report_id: str = Field(..., description="Unique report identifier")
     text: Optional[str] = Field(None, description="Disaster report textual description")
-    timestamp: Optional[datetime] = Field(default_factory=datetime.utcnow, description="Report timestamp")
+    timestamp: Optional[datetime] = Field(default_factory=_utc_now, description="Report timestamp")
     location: Optional[LocationModel] = None
     modalities_available: List[str] = Field(default_factory=lambda: ["text"], description="Available media modalities")
     metadata: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Additional ingestion metadata")
@@ -79,6 +83,6 @@ class AuraStreamDecisionPayload(BaseModel):
     Complete end-to-end output payload delivered back to storage, API, or command dashboard.
     """
     report_id: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=_utc_now)
     classification: ClassificationResult
     decision: DecisionResult

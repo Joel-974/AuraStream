@@ -110,6 +110,9 @@ class RawReport(Base):
         back_populates="report", cascade="all, delete-orphan"
     )
     incident: Mapped["Incident | None"] = relationship(back_populates="reports")
+    classification_results: Mapped[list["ClassificationResultRecord"]] = relationship(
+        back_populates="report"
+    )
 
 
 class OutboxEvent(Base):
@@ -225,9 +228,12 @@ class Incident(Base):
         Index("ix_incidents_geom", "geom", postgresql_using="gist"),
         Index("ix_incidents_status", "status"),
         Index("ix_incidents_last_updated_at", "last_updated_at"),
+        Index("ix_incidents_incident_code", "incident_code", unique=True),
+        Index("ix_incidents_merged_into", "merged_into"),
     )
 
     id:                  Mapped[uuid.UUID]  = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    incident_code:       Mapped[str | None] = mapped_column(String(32), nullable=True)
     incident_type:       Mapped[str]        = mapped_column(
                                                 Enum(
                                                     *(it.value for it in IncidentType),
@@ -236,6 +242,11 @@ class Incident(Base):
                                                 nullable=False,
                                             )
     status:              Mapped[str]        = mapped_column(String(32), nullable=False, default=IncidentStatus.open.value)
+    merged_into:         Mapped[uuid.UUID | None] = mapped_column(
+                                                UUID(as_uuid=True),
+                                                ForeignKey("incidents.id", ondelete="SET NULL"),
+                                                nullable=True,
+                                            )
     severity_score:      Mapped[float]      = mapped_column(Float, nullable=False, default=0.0)
     district:            Mapped[str | None] = mapped_column(String(128), nullable=True)
     location_text:       Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -259,6 +270,7 @@ class Incident(Base):
     dispatch_routes: Mapped[list["DispatchRoute"]] = relationship(
         back_populates="incident", cascade="all, delete-orphan"
     )
+    decisions: Mapped[list["DecisionRecord"]] = relationship(back_populates="incident")
 
 
 class DispatchRoute(Base):
@@ -294,3 +306,73 @@ class DispatchRoute(Base):
 
     incident: Mapped["Incident"]          = relationship(back_populates="dispatch_routes")
     resource: Mapped["EmergencyResource"] = relationship(back_populates="dispatch_routes")
+
+
+class ClassificationResultRecord(Base):
+    """Persisted ML classification prediction linked to raw_reports or standalone API calls."""
+
+    __tablename__ = "classification_results"
+    __table_args__ = (
+        Index("ix_classification_results_report_id", "report_id"),
+        Index("ix_classification_results_external_report_id", "external_report_id"),
+        Index("ix_classification_results_humanitarian_category", "humanitarian_category"),
+    )
+
+    id:                      Mapped[uuid.UUID]        = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id:               Mapped[uuid.UUID | None] = mapped_column(
+                                                            UUID(as_uuid=True),
+                                                            ForeignKey("raw_reports.id", ondelete="SET NULL"),
+                                                            nullable=True,
+                                                        )
+    external_report_id:      Mapped[str | None]       = mapped_column(String(255), nullable=True)
+    is_informative:          Mapped[bool]             = mapped_column(Boolean, nullable=False, default=True)
+    informative_confidence:  Mapped[float]            = mapped_column(Float, nullable=False, default=0.0)
+    humanitarian_category:   Mapped[str | None]       = mapped_column(String(128), nullable=True)
+    humanitarian_confidence: Mapped[float]            = mapped_column(Float, nullable=False, default=0.0)
+    model_version:           Mapped[str | None]       = mapped_column(String(128), nullable=True)
+    created_at:              Mapped[datetime]         = mapped_column(
+                                                            DateTime(timezone=True),
+                                                            nullable=False,
+                                                            default=lambda: datetime.now(timezone.utc),
+                                                        )
+
+    report: Mapped["RawReport | None"] = relationship(back_populates="classification_results")
+    decisions: Mapped[list["DecisionRecord"]] = relationship(
+        back_populates="classification", cascade="all, delete-orphan"
+    )
+
+
+class DecisionRecord(Base):
+    """Persisted triage decision produced by the Decision Engine."""
+
+    __tablename__ = "decisions"
+    __table_args__ = (
+        Index("ix_decisions_classification_id", "classification_id"),
+        Index("ix_decisions_incident_id", "incident_id"),
+        Index("ix_decisions_suggested_priority", "suggested_priority"),
+        Index("ix_decisions_human_review_required", "human_review_required"),
+    )
+
+    id:                    Mapped[uuid.UUID]        = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    classification_id:     Mapped[uuid.UUID]        = mapped_column(
+                                                          UUID(as_uuid=True),
+                                                          ForeignKey("classification_results.id", ondelete="CASCADE"),
+                                                          nullable=False,
+                                                      )
+    incident_id:           Mapped[uuid.UUID | None] = mapped_column(
+                                                          UUID(as_uuid=True),
+                                                          ForeignKey("incidents.id", ondelete="SET NULL"),
+                                                          nullable=True,
+                                                      )
+    suggested_priority:    Mapped[str]              = mapped_column(String(64), nullable=False)
+    assigned_authority:    Mapped[str]              = mapped_column(String(128), nullable=False, default="operator_review")
+    human_review_required: Mapped[bool]             = mapped_column(Boolean, nullable=False, default=True)
+    reason_codes:          Mapped[list[str]]        = mapped_column(JSONB, nullable=False, default=list)
+    created_at:            Mapped[datetime]         = mapped_column(
+                                                          DateTime(timezone=True),
+                                                          nullable=False,
+                                                          default=lambda: datetime.now(timezone.utc),
+                                                      )
+
+    classification: Mapped["ClassificationResultRecord"] = relationship(back_populates="decisions")
+    incident:       Mapped["Incident | None"]            = relationship(back_populates="decisions")
