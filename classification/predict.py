@@ -16,6 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from classification.schemas import ClassificationResult, DisasterReportInput
 from classification.config import MODELS_DIR
 from classification.baseline_model import PureNaiveBayesClassifier
+from preprocessing.text_cleaner import clean_text
 
 
 class DisasterClassifier:
@@ -66,7 +67,8 @@ class DisasterClassifier:
             text = input_data.get("text")
 
         # Handle missing or empty text
-        if text is None or not str(text).strip():
+        cleaned_text = clean_text(text) if isinstance(text, str) else ""
+        if not cleaned_text:
             return ClassificationResult(
                 status="no_text",
                 predicted_label=None,
@@ -74,8 +76,6 @@ class DisasterClassifier:
                 class_probabilities={},
                 model_version=f"{self.task}-baseline-v1" if self.is_available else "unavailable",
             )
-
-        cleaned_text = str(text).strip()
 
         # Handle model not loaded or unavailable
         if not self.is_available:

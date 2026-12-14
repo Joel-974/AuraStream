@@ -27,7 +27,8 @@ from ingestion.bus import event_bus
 from ingestion.db import get_session
 from ingestion.logging import setup_structured_logging
 from ingestion.models import ExtractedDetails, RawReport
-from ingestion.worker.extract import extract_details
+from ingestion.worker.extract import RawExtraction, extract_details
+from preprocessing.text_cleaner import clean_text
 from shared.schemas import IncidentType, ReportExtractedEvent
 
 setup_structured_logging(service_name="intelligence-worker")
@@ -89,9 +90,10 @@ async def process_event(event: dict) -> bool:
             elif image_caption:
                 text_content = image_caption
 
-        # 3. Extract structured intelligence if text/transcript/caption is available
-        if text_content.strip():
-            extracted, model_name, prompt_version = await extract_details(text_content)
+        # 3. Normalize fused text and extract structured intelligence if available
+        cleaned_text = clean_text(text_content) if text_content and text_content.strip() else ""
+        if cleaned_text:
+            extracted, model_name, prompt_version = await extract_details(cleaned_text)
             if detected_lang and not extracted.language:
                 extracted.language = detected_lang
             logger.info(
@@ -101,8 +103,6 @@ async def process_event(event: dict) -> bool:
             )
         elif modality == "location":
             # Pure location report without text
-            from shared.schemas import IncidentType
-            from ingestion.worker.extract import RawExtraction
             lat = payload.get("lat")
             lon = payload.get("lon")
             extracted = RawExtraction(
@@ -118,8 +118,6 @@ async def process_event(event: dict) -> bool:
 
         if extracted is None:
             # Empty or unrecognized payload
-            from shared.schemas import IncidentType
-            from ingestion.worker.extract import RawExtraction
             extracted = RawExtraction(
                 is_report=False,
                 incident_type=IncidentType.none,
