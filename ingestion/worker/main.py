@@ -23,6 +23,14 @@ load_dotenv()
 
 from sqlalchemy import select, update
 
+from classification.decision_engine import DecisionEngine, process_report
+from classification.predict import DisasterClassifier
+from classification.schemas import (
+    AuraStreamDecisionPayload,
+    DisasterReportInput,
+    LocationModel,
+)
+from database.async_repository import AsyncDecisionRepository, _resolve_authority
 from ingestion.bus import event_bus
 from ingestion.db import get_session
 from ingestion.logging import setup_structured_logging
@@ -38,6 +46,53 @@ BATCH_SIZE = int(os.environ.get("WORKER_BATCH_SIZE", "10"))
 POLL_INTERVAL = float(os.environ.get("WORKER_POLL_INTERVAL_SECS", "2.0"))
 MAX_RETRIES = int(os.environ.get("WORKER_MAX_RETRIES", "3"))
 BACKOFF_BASE = float(os.environ.get("WORKER_BACKOFF_BASE_SECS", "2.0"))
+
+_classifier: DisasterClassifier | None = None
+_decision_engine: DecisionEngine | None = None
+
+
+def get_classifier() -> DisasterClassifier:
+    global _classifier
+    if _classifier is None:
+        _classifier = DisasterClassifier(task="humanitarian")
+    return _classifier
+
+
+def get_decision_engine() -> DecisionEngine:
+    global _decision_engine
+    if _decision_engine is None:
+        _decision_engine = DecisionEngine()
+    return _decision_engine
+
+
+def _run_triage(
+    report_id: uuid.UUID,
+    cleaned_text: str,
+    modality: str,
+    payload: dict,
+) -> tuple[AuraStreamDecisionPayload, bool, str]:
+    """Run DisasterClassifier + DecisionEngine on normalized report text."""
+    lat = payload.get("lat")
+    lon = payload.get("lon")
+    location = (
+        LocationModel(latitude=lat, longitude=lon)
+        if lat is not None and lon is not None
+        else None
+    )
+    report_input = DisasterReportInput(
+        report_id=str(report_id),
+        text=cleaned_text or None,
+        location=location,
+        modalities_available=[modality],
+    )
+    triage = process_report(get_classifier(), get_decision_engine(), report_input)
+    category = triage.classification.predicted_label
+    is_informative = (
+        triage.classification.status not in ("no_text", "error")
+        and category != "not_humanitarian"
+    )
+    assigned_authority = _resolve_authority(category, triage.decision.suggested_priority)
+    return triage, is_informative, assigned_authority
 
 
 async def process_event(event: dict) -> bool:
@@ -129,7 +184,12 @@ async def process_event(event: dict) -> bool:
             model_name = "system_rule"
             prompt_version = "v1"
 
-        # Persist extracted intelligence & mark done atomically
+        # 4. Run DisasterClassifier + DecisionEngine on cleaned text
+        triage_payload, is_informative, assigned_authority = _run_triage(
+            report_id, cleaned_text, modality, payload
+        )
+
+        # Persist extracted intelligence, classification, decision & mark done atomically
         async with get_session() as session:
             details = ExtractedDetails(
                 id=uuid.uuid4(),
@@ -147,6 +207,14 @@ async def process_event(event: dict) -> bool:
                 created_at=datetime.now(timezone.utc),
             )
             session.add(details)
+
+            await AsyncDecisionRepository(session).save_classification_and_decision(
+                report_id=report_id,
+                external_report_id=str(report_id),
+                payload=triage_payload,
+                is_informative=is_informative,
+                assigned_authority=assigned_authority,
+            )
 
             # Update raw report status to 'done'
             await session.execute(
@@ -170,6 +238,12 @@ async def process_event(event: dict) -> bool:
                     text=payload.get("text"),
                     transcript=audio_transcript,
                     image_caption=image_caption,
+                    is_informative=is_informative,
+                    humanitarian_category=triage_payload.classification.predicted_label,
+                    suggested_priority=triage_payload.decision.suggested_priority,
+                    assigned_authority=assigned_authority,
+                    human_review_required=triage_payload.decision.human_review_required,
+                    reason_codes=list(triage_payload.decision.reason_codes),
                 )
                 await event_bus.publish(
                     topic="reports.extracted",

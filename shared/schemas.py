@@ -190,7 +190,13 @@ class ReportExtractedEvent(BaseModel):
     urgency_cues:    list[str]          = Field(default_factory=list)
     lat:             Optional[float]    = None
     lon:             Optional[float]    = None
-    received_at:     Optional[datetime] = None
-    text:            Optional[str]      = None
-    transcript:      Optional[str]      = None
-    image_caption:   Optional[str]      = None
+    received_at:           Optional[datetime] = None
+    text:                  Optional[str]      = None
+    transcript:            Optional[str]      = None
+    image_caption:         Optional[str]      = None
+    is_informative:        Optional[bool]     = None
+    humanitarian_category: Optional[str]      = None
+    suggested_priority:    Optional[str]      = None
+    assigned_authority:    Optional[str]      = None
+    human_review_required: bool               = False
+    reason_codes:          list[str]          = Field(default_factory=list)

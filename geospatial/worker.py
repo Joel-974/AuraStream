@@ -129,7 +129,13 @@ async def process_extracted_event(event: dict) -> bool:
                 report.geom = geography_point(lat, lon)
 
             incident, is_new = await cluster_or_create_incident(
-                session, report, extracted, lat, lon, district
+                session,
+                report,
+                extracted,
+                lat,
+                lon,
+                district,
+                suggested_priority=extracted_payload.suggested_priority,
             )
             routes = await compute_dispatch_plan(session, incident)
 

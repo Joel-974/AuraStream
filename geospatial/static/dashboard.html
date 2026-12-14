@@ -297,6 +297,51 @@
     .status-open { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
     .status-dispatched { background: rgba(34, 211, 238, 0.16); color: #67e8f9; }
     .status-resolved { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+    .status-merged { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+
+    .triage-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .priority-pill {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+    }
+
+    .priority-immediate { background: rgba(239, 68, 68, 0.24); color: #fecaca; border: 1px solid rgba(239, 68, 68, 0.5); }
+    .priority-high { background: rgba(249, 115, 22, 0.22); color: #fed7aa; border: 1px solid rgba(249, 115, 22, 0.45); }
+    .priority-medium { background: rgba(245, 158, 11, 0.2); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .priority-low { background: rgba(16, 185, 129, 0.16); color: #a7f3d0; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .priority-requires_review,
+    .priority-invalid { background: rgba(168, 85, 247, 0.2); color: #e9d5ff; border: 1px solid rgba(168, 85, 247, 0.45); }
+
+    .authority-chip {
+      font-size: 10px;
+      font-weight: 600;
+      color: #bae6fd;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 6px;
+      padding: 2px 7px;
+    }
+
+    .review-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: #fef08a;
+      background: rgba(234, 179, 8, 0.2);
+      border: 1px solid rgba(234, 179, 8, 0.55);
+      border-radius: 6px;
+      padding: 2px 7px;
+    }
 
     .loc-line {
       font-size: 12px;
@@ -803,6 +848,20 @@
         const sevClr = severityColor(inc.severity_score);
         const cues = (inc.reports_summary && inc.reports_summary.urgency_cues) || [];
         const routes = inc.dispatch_routes || [];
+        const decisions = Array.isArray(inc.decisions) ? inc.decisions : [];
+        const primaryDecision = decisions[0] || null;
+        const priority = inc.suggested_priority || (primaryDecision && primaryDecision.suggested_priority) || null;
+        const authority = inc.assigned_authority || (primaryDecision && primaryDecision.assigned_authority) || null;
+        const needsReview = Boolean(
+          inc.human_review_required || (primaryDecision && primaryDecision.human_review_required)
+        );
+        const triageHtml = (priority || authority || needsReview)
+          ? `<div class="triage-row">
+              ${priority ? `<span class="priority-pill priority-${escapeHtml(priority)}">Priority: ${escapeHtml(priority.replace("_", " "))}</span>` : ""}
+              ${authority ? `<span class="authority-chip">${escapeHtml(authority.replace(/_/g, " "))}</span>` : ""}
+              ${needsReview ? `<span class="review-badge">NEEDS REVIEW</span>` : ""}
+            </div>`
+          : "";
 
         const routesHtml = routes.length
           ? `<div class="routes-box">
@@ -828,6 +887,7 @@
             <div class="loc-line">
               <b>${escapeHtml(inc.district || "Kerala")}</b>${inc.location_text ? ` — ${escapeHtml(inc.location_text)}` : ""}
             </div>
+            ${triageHtml}
             <div class="sev-row">
               <span>Severity</span>
               <div class="sev-track"><div class="sev-fill" style="width:${sevPct}%;background:${sevClr};"></div></div>
@@ -917,6 +977,15 @@
             state.incidents.set(msg.incident.id, msg.incident);
             renderIncidentsAndRoutes();
           }
+          await refreshResources();
+        } else if (msg.type === "incident_merged") {
+          if (msg.source_incident_id) {
+            state.incidents.delete(msg.source_incident_id);
+          }
+          if (msg.incident) {
+            state.incidents.set(msg.incident.id, msg.incident);
+          }
+          renderIncidentsAndRoutes();
           await refreshResources();
         }
       };

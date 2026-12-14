@@ -61,10 +61,12 @@ def compute_severity_score(
     people_affected: int | None,
     urgency_cues: list[str],
     report_count: int = 1,
+    suggested_priority: str | None = None,
 ) -> float:
     """
     Compute a deterministic severity score in [0.0, 10.0] from incident type,
-    estimated casualties/affected persons, urgency keywords, and corroboration.
+    estimated casualties/affected persons, urgency keywords, corroboration,
+    and optional triage priority boost.
     """
     inc_type = (
         IncidentType(incident_type)
@@ -85,7 +87,10 @@ def compute_severity_score(
 
     corroboration_boost = min(0.8, max(0, int(report_count) - 1) * 0.2)
 
-    score = base + people_boost + urgency_boost + corroboration_boost
+    priority_norm = (suggested_priority or "").strip().lower()
+    priority_boost = 0.8 if priority_norm == "immediate" else (0.4 if priority_norm == "high" else 0.0)
+
+    score = base + people_boost + urgency_boost + corroboration_boost + priority_boost
     return round(min(10.0, max(0.0, score)), 2)
 
 
@@ -183,6 +188,8 @@ async def cluster_or_create_incident(
     lat: float,
     lon: float,
     district: str,
+    *,
+    suggested_priority: str | None = None,
 ) -> tuple[Incident, bool]:
     """
     Cluster a report into an active/dispatched incident within 500 m (or 750 m when
@@ -254,6 +261,7 @@ async def cluster_or_create_incident(
             existing.people_affected_est,
             list(extracted.urgency_cues or []),
             report_count=existing.report_count,
+            suggested_priority=suggested_priority,
         )
         existing.severity_score = max(float(existing.severity_score or 0.0), recalculated)
         existing.last_updated_at = max(_as_utc(existing.last_updated_at), report_time)
@@ -272,6 +280,7 @@ async def cluster_or_create_incident(
         people_est,
         list(extracted.urgency_cues or []),
         report_count=1,
+        suggested_priority=suggested_priority,
     )
     incident = Incident(
         id=uuid.uuid4(),

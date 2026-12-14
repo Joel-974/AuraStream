@@ -21,11 +21,14 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
 from fastapi.responses import FileResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from geospatial.cluster import merge_incidents
 from ingestion.db import get_session
 from ingestion.models import (
+    ClassificationResultRecord,
+    DecisionRecord,
     DispatchRoute,
     EmergencyResource,
     ExtractedDetails,
@@ -155,9 +158,61 @@ async def fetch_enriched_incidents(
                 cues_by_report[rep_id].extend(str(c) for c in cues if c)
 
     reports_by_inc: dict[uuid.UUID, list[RawReport]] = defaultdict(list)
+    report_to_inc: dict[uuid.UUID, uuid.UUID] = {}
     for rep in report_rows:
         if rep.incident_id is not None:
             reports_by_inc[rep.incident_id].append(rep)
+            report_to_inc[rep.id] = rep.incident_id
+
+    # 3. Fetch linked triage decisions (by incident_id or linked report_id)
+    dec_filters = [DecisionRecord.incident_id.in_(inc_ids)]
+    if report_ids:
+        dec_filters.append(ClassificationResultRecord.report_id.in_(report_ids))
+
+    dec_rows = (
+        await session.execute(
+            select(DecisionRecord, ClassificationResultRecord)
+            .join(
+                ClassificationResultRecord,
+                DecisionRecord.classification_id == ClassificationResultRecord.id,
+            )
+            .where(or_(*dec_filters))
+            .order_by(DecisionRecord.created_at.desc())
+        )
+    ).all()
+
+    decisions_by_inc: dict[uuid.UUID, list[dict[str, Any]]] = defaultdict(list)
+    seen_decision_ids: dict[uuid.UUID, set[uuid.UUID]] = defaultdict(set)
+    for dec, cls_rec in dec_rows:
+        target_inc_id = dec.incident_id or (
+            report_to_inc.get(cls_rec.report_id) if cls_rec.report_id else None
+        )
+        if target_inc_id is None or dec.id in seen_decision_ids[target_inc_id]:
+            continue
+        seen_decision_ids[target_inc_id].add(dec.id)
+        decisions_by_inc[target_inc_id].append(
+            {
+                "id": str(dec.id),
+                "classification_id": str(dec.classification_id),
+                "incident_id": str(target_inc_id),
+                "suggested_priority": dec.suggested_priority,
+                "assigned_authority": dec.assigned_authority,
+                "human_review_required": bool(dec.human_review_required),
+                "reason_codes": list(dec.reason_codes or []),
+                "humanitarian_category": cls_rec.humanitarian_category,
+                "is_informative": bool(cls_rec.is_informative),
+                "created_at": _iso(dec.created_at),
+            }
+        )
+
+    priority_rank = {
+        "immediate": 0,
+        "high": 1,
+        "medium": 2,
+        "requires_review": 3,
+        "low": 4,
+        "invalid": 5,
+    }
 
     payloads: list[dict[str, Any]] = []
     for inc in incidents:
@@ -172,11 +227,23 @@ async def fetch_enriched_incidents(
                     seen_cues.add(key)
                     urgency_cues.append(cue)
 
+        inc_decisions = decisions_by_inc.get(inc.id, [])
+        primary_dec = (
+            min(
+                inc_decisions,
+                key=lambda d: priority_rank.get((d.get("suggested_priority") or "").lower(), 99),
+            )
+            if inc_decisions
+            else None
+        )
+
         payloads.append(
             {
                 "id": str(inc.id),
+                "incident_code": inc.incident_code,
                 "incident_type": inc.incident_type,
                 "status": inc.status,
+                "merged_into": str(inc.merged_into) if inc.merged_into else None,
                 "severity_score": float(inc.severity_score),
                 "district": inc.district,
                 "location_text": inc.location_text,
@@ -186,6 +253,11 @@ async def fetch_enriched_incidents(
                 "people_affected_est": int(inc.people_affected_est),
                 "first_seen_at": _iso(inc.first_seen_at),
                 "last_updated_at": _iso(inc.last_updated_at),
+                "suggested_priority": primary_dec["suggested_priority"] if primary_dec else None,
+                "assigned_authority": primary_dec["assigned_authority"] if primary_dec else None,
+                "human_review_required": any(d["human_review_required"] for d in inc_decisions),
+                "reason_codes": primary_dec["reason_codes"] if primary_dec else [],
+                "decisions": inc_decisions,
                 "dispatch_routes": routes_by_inc.get(inc.id, []),
                 "reports_summary": {
                     "linked_count": len(linked),
@@ -446,6 +518,44 @@ async def resolve_incident(incident_id: uuid.UUID) -> dict[str, Any]:
     )
 
     return {"status": "resolved", "incident": resolved_payload}
+
+
+@router.post("/v1/geospatial/incidents/{source_id}/merge/{target_id}")
+async def merge_geospatial_incidents(
+    source_id: uuid.UUID,
+    target_id: uuid.UUID,
+) -> dict[str, Any]:
+    """
+    Merge a split incident cluster (`source_id`) into `target_id`, re-link reports,
+    dispatch routes, and decisions, and broadcast the update over WebSockets.
+    """
+    try:
+        async with get_session() as session:
+            target = await merge_incidents(session, source_id, target_id)
+            enriched = await fetch_enriched_incidents(session, incident_id=target.id)
+            merged_payload = enriched[0]
+    except ValueError as exc:
+        msg = str(exc)
+        code = (
+            status.HTTP_404_NOT_FOUND
+            if "not found" in msg.lower()
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=msg)
+
+    await ws_manager.broadcast(
+        {
+            "type": "incident_merged",
+            "source_incident_id": str(source_id),
+            "incident": merged_payload,
+        }
+    )
+
+    return {
+        "status": "merged",
+        "source_incident_id": str(source_id),
+        "incident": merged_payload,
+    }
 
 
 # ---------------------------------------------------------------------------
