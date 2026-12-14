@@ -46,7 +46,8 @@ async def test_dashboard_html_and_root_redirect():
         assert dash_resp.status_code == 200
         html = dash_resp.text
         assert "leaflet" in html.lower()
-        assert "dark_all" in html
+        assert "World_Dark_Gray_Base" in html
+        assert "World_Dark_Gray_Reference" in html
         assert "/ws/incidents" in html
         assert "/v1/geospatial/incidents/" in html
 
