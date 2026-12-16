@@ -124,6 +124,7 @@ async def extract_details(
     *,
     model: str | None = None,
     client: httpx.AsyncClient | None = None,
+    system_prompt: str | None = None,
 ) -> tuple[RawExtraction, str, str]:
     """
     Extracts structured fields from raw text using Ollama with JSON schema constraints.
@@ -134,7 +135,7 @@ async def extract_details(
 
     payload = {
         "model": active_model,
-        "system": SYSTEM_PROMPT,
+        "system": system_prompt or SYSTEM_PROMPT,
         "prompt": prompt,
         "format": EXTRACTION_JSON_SCHEMA,
         "stream": False,
