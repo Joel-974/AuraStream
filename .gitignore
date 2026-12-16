@@ -53,16 +53,22 @@ Thumbs.db
 # Environment & Secrets
 .env
 *.env
+.env.*
+!.env.example
 
-# Runtime downloaded media & generated call audio
+# Runtime downloaded media, generated audio & logs
 media/audio/
 media/images/*
 !media/images/sample_flood_car.jpg
 data/calls/*.wav
 data/calls/*_16k.wav
+*_16k.wav
+*.part
+*.tmp
+*.log
+logs/
 
 # Local vendored packages & logs
 .pkgs/
-*.log
 install_log.txt
 phase0_output.txt
