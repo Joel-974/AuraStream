@@ -1,0 +1,13 @@
+{
+    "model": "google/vit-base-patch16-224",
+    "best_epoch": 2,
+    "validation_macro_f1": 0.562,
+    "test_accuracy": 0.6692,
+    "test_macro_f1": 0.588,
+    "test_weighted_f1": 0.6745,
+    "classes": [
+        "little_or_no_damage",
+        "mild_damage",
+        "severe_damage"
+    ]
+}

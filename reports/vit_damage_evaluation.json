@@ -1,0 +1,70 @@
+{
+  "backend": "vit",
+  "model_path": "D:\\AuraStream\\models\\vit_damage_model\\final_huggingface_model",
+  "total_test_records": 529,
+  "successful_predictions": 529,
+  "failed_predictions": 0,
+  "evaluation_time_seconds": 111.0,
+  "accuracy": 0.6692,
+  "macro_precision": 0.5854,
+  "macro_recall": 0.5921,
+  "macro_f1": 0.588,
+  "weighted_precision": 0.6813,
+  "weighted_recall": 0.6692,
+  "weighted_f1": 0.6745,
+  "labels": [
+    "little_or_no_damage",
+    "mild_damage",
+    "severe_damage"
+  ],
+  "confusion_matrix": [
+    [
+      37,
+      21,
+      13
+    ],
+    [
+      19,
+      61,
+      46
+    ],
+    [
+      16,
+      60,
+      256
+    ]
+  ],
+  "per_class_metrics": {
+    "little_or_no_damage": {
+      "precision": 0.5138888888888888,
+      "recall": 0.5211267605633803,
+      "f1-score": 0.5174825174825175,
+      "support": 71.0
+    },
+    "mild_damage": {
+      "precision": 0.4295774647887324,
+      "recall": 0.48412698412698413,
+      "f1-score": 0.4552238805970149,
+      "support": 126.0
+    },
+    "severe_damage": {
+      "precision": 0.8126984126984127,
+      "recall": 0.7710843373493976,
+      "f1-score": 0.7913446676970634,
+      "support": 332.0
+    },
+    "accuracy": 0.6691871455576559,
+    "macro avg": {
+      "precision": 0.5853882554586779,
+      "recall": 0.5921126940132541,
+      "f1-score": 0.588017021925532,
+      "support": 529.0
+    },
+    "weighted avg": {
+      "precision": 0.6813397820233732,
+      "recall": 0.6691871455576559,
+      "f1-score": 0.6745291065631525,
+      "support": 529.0
+    }
+  }
+}
