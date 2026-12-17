@@ -18,6 +18,7 @@ from classification.ingestion_adapter import router as classification_router
 from geospatial.api import router as geospatial_router, ws_manager
 from ingestion.api.routes import router
 from ingestion.api.webhooks import router as webhooks_router
+from ingestion.bus import event_bus
 from ingestion.db import get_engine
 from ingestion.logging import setup_structured_logging
 from preprocessing.router import router as preprocessing_router
@@ -35,6 +36,7 @@ async def lifespan(app: FastAPI):
     yield
     logger.info("AuraStream Ingestion API shutting down...")
     await ws_manager.stop_poller()
+    await event_bus.close()
     await engine.dispose()
 
 

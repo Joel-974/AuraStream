@@ -27,7 +27,7 @@ from sqlalchemy import select
 from geospatial.cluster import cluster_or_create_incident
 from geospatial.geocoder import resolve_kerala_location
 from geospatial.router import compute_dispatch_plan
-from ingestion.bus import event_bus
+from ingestion.bus import KafkaEventBus, event_bus
 from ingestion.db import close_engine, get_session
 from ingestion.logging import setup_structured_logging
 from ingestion.models import (
@@ -170,6 +170,9 @@ async def process_extracted_event(event: dict) -> bool:
                 "routes": route_payloads,
             }
 
+            if isinstance(event_bus, KafkaEventBus):
+                await session.commit()
+
             await event_bus.publish(
                 topic="incidents.routed",
                 payload=routed_payload,
@@ -237,6 +240,7 @@ async def run_geospatial_worker() -> None:
                 logger.error("Unexpected error in geospatial worker loop: %s", exc, exc_info=True)
                 await asyncio.sleep(POLL_INTERVAL)
     finally:
+        await event_bus.close()
         await close_engine()
 
 

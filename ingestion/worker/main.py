@@ -31,8 +31,8 @@ from classification.schemas import (
     LocationModel,
 )
 from database.async_repository import AsyncDecisionRepository, _resolve_authority
-from ingestion.bus import event_bus
-from ingestion.db import get_session
+from ingestion.bus import KafkaEventBus, event_bus
+from ingestion.db import close_engine, get_session
 from ingestion.logging import setup_structured_logging
 from ingestion.models import ExtractedDetails, RawReport
 from ingestion.worker.extract import RawExtraction, extract_details
@@ -223,7 +223,11 @@ async def process_event(event: dict) -> bool:
                 .values(status="done")
             )
 
-            # Publish downstream geospatial routing event atomically in same transaction
+            if isinstance(event_bus, KafkaEventBus):
+                # Commit DB changes before publishing to Kafka so downstream consumers see committed rows
+                await session.commit()
+
+            # Publish downstream geospatial routing event atomically in same transaction (Postgres) or post-commit (Kafka)
             if extracted.is_report and extracted.incident_type != IncidentType.none:
                 extracted_event = ReportExtractedEvent(
                     report_id=report_id,
@@ -283,31 +287,35 @@ async def process_event(event: dict) -> bool:
 
 
 async def run_worker() -> None:
-    """Main worker loop: polls outbox and processes events."""
-    logger.info("AuraStream Ingestion Worker started. Polling 'reports.raw' outbox...")
+    """Main worker loop: polls event bus and processes events."""
+    logger.info("AuraStream Ingestion Worker started. Polling 'reports.raw'...")
 
-    while True:
-        try:
-            async with get_session() as session:
-                events = await event_bus.consume(
-                    topic="reports.raw",
-                    session=session,
-                    batch_size=BATCH_SIZE,
-                )
+    try:
+        while True:
+            try:
+                async with get_session() as session:
+                    events = await event_bus.consume(
+                        topic="reports.raw",
+                        session=session,
+                        batch_size=BATCH_SIZE,
+                    )
 
-            if events:
-                logger.info(f"Claimed {len(events)} event(s) from outbox.")
-                for ev in events:
-                    await process_event(ev)
-            else:
+                if events:
+                    logger.info(f"Claimed {len(events)} event(s) from bus.")
+                    for ev in events:
+                        await process_event(ev)
+                else:
+                    await asyncio.sleep(POLL_INTERVAL)
+
+            except asyncio.CancelledError:
+                logger.info("Worker received cancel signal. Shutting down gracefully...")
+                break
+            except Exception as exc:
+                logger.error(f"Unexpected error in worker loop: {exc}", exc_info=True)
                 await asyncio.sleep(POLL_INTERVAL)
-
-        except asyncio.CancelledError:
-            logger.info("Worker received cancel signal. Shutting down gracefully...")
-            break
-        except Exception as exc:
-            logger.error(f"Unexpected error in worker loop: {exc}", exc_info=True)
-            await asyncio.sleep(POLL_INTERVAL)
+    finally:
+        await event_bus.close()
+        await close_engine()
 
 
 if __name__ == "__main__":

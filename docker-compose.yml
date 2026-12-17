@@ -27,6 +27,34 @@ services:
       retries: 10
 
   # ------------------------------------------------------------------ #
+  #  Apache Kafka (KRaft mode)                                          #
+  # ------------------------------------------------------------------ #
+  kafka:
+    image: apache/kafka:latest
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+    profiles: ["phase1", "phase4"]
+
+  # ------------------------------------------------------------------ #
   #  API (FastAPI) — Phase 1+                                           #
   # ------------------------------------------------------------------ #
   api:
@@ -37,15 +65,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD:-aura_secret}@db:5432/${POSTGRES_DB:-aurastream}
+      DATABASE_URL:          postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD:-aura_secret}@db:5432/${POSTGRES_DB:-aurastream}
+      EVENT_BUS_BACKEND:     kafka
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     ports:
       - "8000:8000"
     profiles: ["phase1"]      # only started when --profile phase1 is given
 
   # ------------------------------------------------------------------ #
-  #  Telegram Bot — Phase 3+                                            #
+  #  Telegram Bot — Phase 1+ / Phase 3+                                #
   # ------------------------------------------------------------------ #
   bot:
     build:
@@ -55,7 +87,13 @@ services:
     depends_on:
       - api
     env_file: .env
-    profiles: ["phase3"]
+    environment:
+      INGEST_API_URL:   http://api:8000
+      MEDIA_AUDIO_DIR:  /app/media/audio
+      MEDIA_IMAGES_DIR: /app/media/images
+    volumes:
+      - ./media:/app/media
+    profiles: ["phase1", "phase3"]
 
   # ------------------------------------------------------------------ #
   #  Outbox Worker — Phase 4+                                           #
@@ -68,10 +106,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD:-aura_secret}@db:5432/${POSTGRES_DB:-aurastream}
-      OLLAMA_URL:   ${OLLAMA_URL:-http://host.docker.internal:11434}
+      DATABASE_URL:            postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD:-aura_secret}@db:5432/${POSTGRES_DB:-aurastream}
+      OLLAMA_URL:              http://host.docker.internal:11434
+      EVENT_BUS_BACKEND:       kafka
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    volumes:
+      - ./media:/app/media
     profiles: ["phase4"]
 
   # ------------------------------------------------------------------ #
@@ -86,11 +130,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     env_file: .env
     environment:
-      DATABASE_URL:         postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD:-aura_secret}@db:5432/${POSTGRES_DB:-aurastream}
-      OSRM_BASE_URL:        ${OSRM_BASE_URL:-https://router.project-osrm.org}
-      OSRM_TIMEOUT_SECONDS: ${OSRM_TIMEOUT_SECONDS:-5.0}
+      DATABASE_URL:            postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD:-aura_secret}@db:5432/${POSTGRES_DB:-aurastream}
+      OSRM_BASE_URL:           ${OSRM_BASE_URL:-https://router.project-osrm.org}
+      OSRM_TIMEOUT_SECONDS:    ${OSRM_TIMEOUT_SECONDS:-5.0}
+      EVENT_BUS_BACKEND:       kafka
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     profiles: ["phase4", "geospatial"]
 
 volumes:

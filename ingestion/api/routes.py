@@ -18,7 +18,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ingestion.api.rate_limiter import check_rate_limit
-from ingestion.bus import event_bus
+from ingestion.bus import KafkaEventBus, event_bus
 from ingestion.db import get_session
 from ingestion.models import RawReport as RawReportModel
 from shared.schemas import RawReport
@@ -74,6 +74,9 @@ async def persist_raw_report(report: RawReport, session: AsyncSession) -> Report
     inserted_id = res.scalar_one_or_none()
 
     if inserted_id is not None:
+        if isinstance(event_bus, KafkaEventBus):
+            # Commit raw_reports row before publishing to Kafka so workers observe it immediately
+            await session.commit()
         await event_bus.publish(
             topic="reports.raw",
             payload=report.model_dump(mode="json"),
