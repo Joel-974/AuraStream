@@ -92,6 +92,41 @@ def test_assign_report_to_incident(db_session, repository):
     assert report.incident_id == incident.id
 
 
+def test_cannot_reassign_report_to_another_incident(
+    db_session,
+    repository,
+):
+    first = repository.create_incident(
+        db_session,
+        "INC-0001",
+    )
+
+    repository.create_incident(
+        db_session,
+        "INC-0002",
+    )
+
+    report = DisasterReport(
+        report_id="R1",
+        text="Flooding near the city bridge",
+        incident_id=first.id,
+    )
+
+    db_session.add(report)
+    db_session.commit()
+
+    result = repository.assign_report(
+        db_session,
+        "R1",
+        "INC-0002",
+    )
+
+    db_session.refresh(report)
+
+    assert result is False
+    assert report.incident_id == first.id
+
+
 def test_get_incident_reports(db_session, repository):
     incident = repository.create_incident(
         db_session,
@@ -149,3 +184,122 @@ def test_merge_incidents(db_session, repository):
     assert report.incident_id == primary.id
     assert secondary.status == "merged"
     assert secondary.merged_into == primary.id
+
+
+def test_merge_rejects_existing_circular_merge_chain(
+    db_session,
+    repository,
+):
+    primary = repository.create_incident(
+        db_session,
+        "INC-0001",
+    )
+
+    secondary = repository.create_incident(
+        db_session,
+        "INC-0002",
+    )
+
+    # Simulate an existing merge chain that points from
+    # the primary incident to the proposed secondary.
+    primary.merged_into = secondary.id
+    db_session.commit()
+
+    result = repository.merge_incidents(
+        db_session,
+        "INC-0001",
+        "INC-0002",
+    )
+
+    assert result is False
+
+    db_session.refresh(primary)
+    db_session.refresh(secondary)
+
+    assert primary.merged_into == secondary.id
+    assert secondary.status == "active"
+    assert secondary.merged_into is None
+
+
+def test_repository_commit_false_rolls_back_atomically(
+    db_session,
+    repository,
+):
+    repository.create_incident(
+        db_session,
+        "INC-ATOMIC-1",
+        commit=False,
+    )
+
+    assert repository.get_incident(
+        db_session,
+        "INC-ATOMIC-1",
+    ) is not None
+
+    db_session.rollback()
+
+    assert repository.get_incident(
+        db_session,
+        "INC-ATOMIC-1",
+    ) is None
+
+def test_merge_rejects_longer_chain_that_would_create_cycle(
+    db_session,
+    repository,
+):
+    primary = repository.create_incident(db_session, "INC-0001")
+    middle = repository.create_incident(db_session, "INC-0002")
+    secondary = repository.create_incident(db_session, "INC-0003")
+
+    # Existing chain: Primary -> Middle -> Secondary
+    primary.merged_into = middle.id
+    middle.merged_into = secondary.id
+    db_session.commit()
+
+    result = repository.merge_incidents(
+        db_session,
+        "INC-0001",
+        "INC-0003",
+    )
+
+    assert result is False
+
+    db_session.refresh(primary)
+    db_session.refresh(middle)
+    db_session.refresh(secondary)
+
+    assert primary.merged_into == middle.id
+    assert middle.merged_into == secondary.id
+    assert secondary.status == "active"
+    assert secondary.merged_into is None
+
+
+def test_merge_rejects_already_corrupted_circular_chain(
+    db_session,
+    repository,
+):
+    primary = repository.create_incident(db_session, "INC-0001")
+    middle = repository.create_incident(db_session, "INC-0002")
+    secondary = repository.create_incident(db_session, "INC-0003")
+
+    # Corrupted chain: Primary -> Middle -> Primary
+    primary.merged_into = middle.id
+    middle.merged_into = primary.id
+    db_session.commit()
+
+    result = repository.merge_incidents(
+        db_session,
+        "INC-0001",
+        "INC-0003",
+    )
+
+    assert result is False
+
+    db_session.refresh(primary)
+    db_session.refresh(middle)
+    db_session.refresh(secondary)
+
+    assert primary.merged_into == middle.id
+    assert middle.merged_into == primary.id
+    assert secondary.status == "active"
+    assert secondary.merged_into is None

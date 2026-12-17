@@ -2,12 +2,23 @@
 from datetime import datetime, timezone, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
+from classification.ingestion_adapter import router as api_router
 from classification.schemas import DisasterReportInput, LocationModel
-from database.models import Base
+from database.models import (
+    Base,
+    ClassificationResultRecord,
+    DecisionRecord,
+    DisasterReport,
+    Incident,
+)
 from database.repository import DecisionRepository
+from database.session import get_db
 from incident_fusion.duplicate_detector import are_reports_duplicates
 from incident_fusion.incident_manager import IncidentManager
 from incident_fusion.incident_repository import IncidentRepository
@@ -17,6 +28,7 @@ from incident_fusion.spatiotemporal import (
     are_reports_close_in_time,
     are_reports_spatiotemporally_related,
     calculate_text_similarity,
+    normalize_timestamp_utc,
 )
 
 
@@ -24,7 +36,11 @@ from incident_fusion.spatiotemporal import (
 def db_session():
     """Create a temporary SQLite database for each test."""
 
-    engine = create_engine("sqlite:///:memory:")
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(bind=engine)
 
     TestingSession = sessionmaker(
@@ -391,3 +407,129 @@ def test_incident_manager_does_not_merge_same_incident(manager):
     result = manager.merge_incidents("INC-0001", "INC-0001")
 
     assert result is False
+
+
+# --------------------------------------------------
+# Stage 1 regression tests
+# --------------------------------------------------
+
+def test_calculate_distance_antipodal_clamping():
+    eq_antipodal = calculate_distance_km(0.0, 0.0, 0.0, 180.0)
+    pole_antipodal = calculate_distance_km(90.0, 0.0, -90.0, 0.0)
+    general_antipodal = calculate_distance_km(37.7749, -122.4194, -37.7749, 57.5806)
+
+    for distance in (eq_antipodal, pole_antipodal, general_antipodal):
+        assert 20000.0 < distance < 20030.0
+
+
+def test_naive_and_mixed_timezone_timestamps_normalized_to_utc():
+    naive_ts = datetime(2026, 12, 9, 10, 0)
+    utc_ts = datetime(2026, 12, 9, 11, 0, tzinfo=timezone.utc)
+    ist_ts = datetime(2026, 12, 9, 16, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))  # 10:30 UTC
+
+    assert normalize_timestamp_utc(naive_ts) == datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc)
+    assert normalize_timestamp_utc(ist_ts) == datetime(2026, 12, 9, 10, 30, tzinfo=timezone.utc)
+    assert are_reports_close_in_time(naive_ts, utc_ts, max_time_difference_hours=2.0)
+    assert are_reports_close_in_time(ist_ts, utc_ts, max_time_difference_hours=1.0)
+
+
+def test_incident_manager_handles_naive_incoming_timestamp(db_session, manager, save_report):
+    aware_ts = datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc)
+    naive_ts = datetime(2026, 12, 9, 10, 30)
+
+    report1 = DisasterReportInput(
+        report_id="R-TS-1",
+        text="Severe flooding reported near the city bridge",
+        timestamp=aware_ts,
+        location=LocationModel(latitude=9.9312, longitude=76.2673),
+    )
+    report2 = DisasterReportInput(
+        report_id="R-TS-2",
+        text="Severe flooding reported near the city bridge area",
+        timestamp=naive_ts,
+        location=LocationModel(latitude=9.9412, longitude=76.2673),
+    )
+
+    save_report(report1)
+    save_report(report2)
+
+    inc1 = manager.add_report(report1)
+    inc2 = manager.add_report(report2)
+    assert inc1 == inc2
+
+
+def test_add_report_rolls_back_orphan_incident_when_assignment_fails(
+    db_session, manager, save_report, monkeypatch
+):
+    report = DisasterReportInput(
+        report_id="R-ORPHAN-1",
+        text="Bridge collapsed after flash floods",
+        timestamp=datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc),
+        location=LocationModel(latitude=9.9312, longitude=76.2673),
+    )
+    save_report(report)
+
+    monkeypatch.setattr(manager.repository, "assign_report", lambda *args, **kwargs: False)
+
+    with pytest.raises(RuntimeError, match="Could not assign report"):
+        manager.add_report(report)
+
+    assert db_session.scalars(select(Incident)).all() == []
+
+
+def test_api_single_and_batch_atomic_commit_and_rollback(db_session, monkeypatch):
+    test_app = FastAPI()
+    test_app.include_router(api_router)
+    test_app.dependency_overrides[get_db] = lambda: db_session
+    client = TestClient(test_app)
+
+    # 1. Batch classify groups duplicate reports in one atomic transaction
+    batch_resp = client.post(
+        "/api/v1/batch-classify",
+        json=[
+            {
+                "report_id": "BATCH-FUSE-1",
+                "text": "Severe flooding reported near the city bridge",
+                "timestamp": "2026-12-09T10:00:00Z",
+                "location": {"latitude": 9.9312, "longitude": 76.2673},
+            },
+            {
+                "report_id": "BATCH-FUSE-2",
+                "text": "Severe flooding reported near the city bridge area",
+                "timestamp": "2026-12-09T10:30:00",
+                "location": {"latitude": 9.9412, "longitude": 76.2673},
+            },
+        ],
+    )
+    assert batch_resp.status_code == 200
+    incidents = db_session.scalars(select(Incident)).all()
+    reports = db_session.scalars(select(DisasterReport)).all()
+    assert len(incidents) == 1
+    assert len(reports) == 2
+    assert reports[0].incident_id == incidents[0].id
+    assert reports[1].incident_id == incidents[0].id
+
+    # 2. Failure during IncidentManager.add_report rolls back report, classification, decision, and incident
+    def _fail_add_report(*_args, **_kwargs):
+        raise RuntimeError("Simulated fusion failure")
+
+    monkeypatch.setattr(IncidentManager, "add_report", _fail_add_report)
+
+    fail_resp = client.post(
+        "/api/v1/classify-report",
+        json={
+            "report_id": "SINGLE-FAIL-1",
+            "text": "Collapsed building on main street",
+            "timestamp": "2026-12-09T11:00:00",
+            "location": {"latitude": 9.9312, "longitude": 76.2673},
+        },
+    )
+    assert fail_resp.status_code == 500
+    assert db_session.scalar(
+        select(DisasterReport).where(DisasterReport.report_id == "SINGLE-FAIL-1")
+    ) is None
+    assert len(db_session.scalars(select(ClassificationResultRecord)).all()) == 2
+    assert len(db_session.scalars(select(DecisionRecord)).all()) == 2
+    assert len(db_session.scalars(select(Incident)).all()) == 1
+
+    test_app.dependency_overrides.clear()

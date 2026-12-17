@@ -1,8 +1,19 @@
 
+import json
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
+
 from classification.ingestion_adapter import router
 from database.session import init_db, reset_db_state
+
+
+# Project paths
+PROJECT_ROOT = Path(__file__).resolve().parent
+DASHBOARD_FILE = PROJECT_ROOT / "templates" / "dashboard.html"
+MODELS_DIR = PROJECT_ROOT / "models"
 
 
 @asynccontextmanager
@@ -21,6 +32,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Preserve existing API routes
 app.include_router(router)
 
 
@@ -30,3 +42,45 @@ def home():
         "message": "Welcome to AuraStream",
         "status": "running"
     }
+
+
+# Dashboard page
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard():
+    if not DASHBOARD_FILE.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Dashboard HTML file not found"
+        )
+
+    return DASHBOARD_FILE.read_text(encoding="utf-8")
+
+
+# Evaluation report API
+@app.get("/api/v1/evaluation/{task}")
+def get_evaluation_report(task: str):
+    allowed_tasks = {"humanitarian", "informative"}
+
+    if task not in allowed_tasks:
+        raise HTTPException(
+            status_code=404,
+            detail="Evaluation report not found"
+        )
+
+    report_file = MODELS_DIR / f"evaluation_{task}.json"
+
+    if not report_file.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Evaluation report has not been generated yet"
+        )
+
+    try:
+        with report_file.open("r", encoding="utf-8") as file:
+            return json.load(file)
+
+    except json.JSONDecodeError:
+        raise HTTPException(
+            status_code=500,
+            detail="Evaluation report contains invalid JSON"
+        )

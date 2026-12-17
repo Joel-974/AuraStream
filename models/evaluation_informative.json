@@ -8,6 +8,8 @@
   "accuracy": 0.7179,
   "macro_f1": 0.6919,
   "weighted_f1": 0.7123,
+  "auc": 0.762666,
+  "auc_method": "binary ROC-AUC (positive class: informative)",
   "confusion_matrix": [
     [
       1128,
@@ -23,13 +25,15 @@
       "precision": 0.745,
       "recall": 0.8216,
       "f1-score": 0.7814,
-      "support": 1373
+      "support": 1373,
+      "auc": 0.762666
     },
     "not_informative": {
       "precision": 0.6611,
       "recall": 0.5532,
       "f1-score": 0.6024,
-      "support": 864
+      "support": 864,
+      "auc": 0.762666
     }
   }
 }

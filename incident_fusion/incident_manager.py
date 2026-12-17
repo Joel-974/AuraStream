@@ -1,13 +1,12 @@
 
-from datetime import timezone
-
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from classification.schemas import DisasterReportInput
 from database.models import DisasterReport, Incident
 from incident_fusion.duplicate_detector import are_reports_duplicates
 from incident_fusion.incident_repository import IncidentRepository
+from incident_fusion.spatiotemporal import normalize_timestamp_utc
 
 
 class IncidentManager:
@@ -21,10 +20,30 @@ class IncidentManager:
         self.session = session
         self.repository = repository or IncidentRepository()
 
-    def add_report(self, report: DisasterReportInput) -> str:
+    def _acquire_incident_creation_lock(self) -> None:
+        """Serialize incident fusion operations across PostgreSQL transactions."""
+
+        bind = self.session.get_bind()
+
+        if bind.dialect.name == "postgresql":
+            self.session.execute(
+                text("SELECT pg_advisory_xact_lock(:lock_key)"),
+                {"lock_key": 724190001},
+            )
+
+    def add_report(
+        self,
+        report: DisasterReportInput,
+        *,
+        commit: bool = True,
+    ) -> str:
         """Assign an already-persisted report to an incident."""
 
         try:
+            # Acquire a transaction-level lock before checking for duplicates
+            # or creating a new incident.
+            self._acquire_incident_creation_lock()
+
             # Find the report already saved in the database.
             saved_report = self.session.scalars(
                 select(DisasterReport).where(
@@ -47,6 +66,18 @@ class IncidentManager:
                 if existing_incident is not None:
                     return existing_incident.incident_id
 
+            normalized_incoming_ts = (
+                normalize_timestamp_utc(report.timestamp)
+                if report.timestamp is not None
+                else None
+            )
+
+            normalized_report = (
+                report.model_copy(update={"timestamp": normalized_incoming_ts})
+                if report.timestamp is not None
+                else report
+            )
+
             # Get all active incidents.
             active_incidents = self.session.scalars(
                 select(Incident).where(
@@ -55,7 +86,7 @@ class IncidentManager:
                 )
             ).all()
 
-            # Compare the new report with reports in existing incidents.
+            # Compare the incoming report with existing incident reports.
             for incident in active_incidents:
                 existing_reports = self.repository.get_incident_reports(
                     self.session,
@@ -63,16 +94,13 @@ class IncidentManager:
                 )
 
                 for existing_record in existing_reports:
-                    stored_timestamp = existing_record.report_timestamp
-
-                    # SQLite may return timezone-aware timestamps as naive.
-                    if (
-                        stored_timestamp is not None
-                        and stored_timestamp.tzinfo is None
-                    ):
-                        stored_timestamp = stored_timestamp.replace(
-                            tzinfo=timezone.utc
+                    stored_timestamp = (
+                        normalize_timestamp_utc(
+                            existing_record.report_timestamp
                         )
+                        if existing_record.report_timestamp is not None
+                        else None
+                    )
 
                     existing_input = DisasterReportInput(
                         report_id=existing_record.report_id,
@@ -96,17 +124,24 @@ class IncidentManager:
                         metadata=existing_record.report_metadata,
                     )
 
-                    if are_reports_duplicates(existing_input, report):
+                    if are_reports_duplicates(
+                        existing_input,
+                        normalized_report,
+                    ):
                         assigned = self.repository.assign_report(
                             self.session,
                             report.report_id,
                             incident.incident_id,
+                            commit=False,
                         )
 
                         if assigned:
+                            if commit:
+                                self.session.commit()
+
                             return incident.incident_id
 
-            # No duplicate found: generate a new incident ID.
+            # No duplicate found: generate the next public incident ID.
             existing_ids = self.session.scalars(
                 select(Incident.incident_id)
             ).all()
@@ -121,16 +156,18 @@ class IncidentManager:
             next_number = max(numbers, default=0) + 1
             new_incident_id = f"INC-{next_number:04d}"
 
-            # Create the incident and assign the saved report.
+            # Create the incident and assign the report atomically.
             self.repository.create_incident(
                 self.session,
                 new_incident_id,
+                commit=False,
             )
 
             assigned = self.repository.assign_report(
                 self.session,
                 report.report_id,
                 new_incident_id,
+                commit=False,
             )
 
             if not assigned:
@@ -138,10 +175,14 @@ class IncidentManager:
                     "Could not assign report to the new incident."
                 )
 
+            if commit:
+                self.session.commit()
+
             return new_incident_id
 
         except Exception:
-            self.session.rollback()
+            if commit:
+                self.session.rollback()
             raise
 
     def get_incident(self, incident_id: str) -> list[DisasterReport]:

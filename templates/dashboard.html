@@ -1,0 +1,327 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AuraStream | Evaluation Dashboard</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f3f6fb;
+            color: #1e293b;
+        }
+
+        header {
+            background: #14213d;
+            color: white;
+            padding: 24px 5%;
+        }
+
+        header h1 {
+            margin: 0 0 7px;
+            font-size: 28px;
+        }
+
+        header p {
+            margin: 0;
+            color: #cbd5e1;
+        }
+
+        main {
+            max-width: 1250px;
+            margin: 30px auto;
+            padding: 0 20px;
+        }
+
+        .section-title {
+            margin: 30px 0 15px;
+            font-size: 21px;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        .card h3 {
+            margin: 0 0 12px;
+            color: #64748b;
+            font-size: 14px;
+        }
+
+        .value {
+            font-size: 27px;
+            font-weight: bold;
+            color: #2563eb;
+        }
+
+        .panel {
+            background: white;
+            padding: 22px;
+            margin-top: 18px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 550px;
+        }
+
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+            font-size: 14px;
+        }
+
+        th {
+            background: #f1f5f9;
+        }
+
+        .matrix td,
+        .matrix th {
+            text-align: center;
+        }
+
+        .task-heading {
+            margin-top: 35px;
+            color: #1d4ed8;
+        }
+
+        .method {
+            color: #64748b;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 25px;
+            color: #64748b;
+            font-size: 13px;
+        }
+
+        .error {
+            color: #b91c1c;
+            background: #fee2e2;
+            padding: 15px;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>AuraStream</h1>
+    <p>Adaptive Multimodal Disaster Intelligence and Decision Support Platform</p>
+</header>
+
+<main>
+    <h2>Classification Evaluation Dashboard</h2>
+    <p>Model performance on the held-out CrisisMMD test dataset.</p>
+
+    <div id="dashboard" aria-live="polite">
+        Loading evaluation reports...
+    </div>
+</main>
+
+<footer>
+    AuraStream | Classification Evaluation Module
+</footer>
+
+<script>
+    async function loadReport(task) {
+        const response = await fetch(
+            `/api/v1/evaluation/${encodeURIComponent(task)}`
+        );
+
+        if (!response.ok) {
+            throw new Error(
+                `Unable to load ${task} evaluation report.`
+            );
+        }
+
+        return await response.json();
+    }
+
+    // Escape dynamic values before inserting them into HTML.
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, character => {
+            const entities = {
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            };
+
+            return entities[character];
+        });
+    }
+
+    function formatMetric(value) {
+        if (
+            value === null ||
+            value === undefined ||
+            !Number.isFinite(Number(value))
+        ) {
+            return "N/A";
+        }
+
+        return Number(value).toFixed(4);
+    }
+
+    function metricCard(label, value) {
+        return `
+            <div class="card">
+                <h3>${escapeHTML(label)}</h3>
+                <div class="value">${formatMetric(value)}</div>
+            </div>
+        `;
+    }
+
+    function renderTask(report) {
+        const classNames = Array.isArray(report.classes)
+            ? report.classes
+            : [];
+
+        const perClass = report.per_class_metrics || {};
+
+        const matrix = Array.isArray(report.confusion_matrix)
+            ? report.confusion_matrix
+            : [];
+
+        const classRows = classNames.map(name => {
+            const item = perClass[name] || {};
+
+            return `
+                <tr>
+                    <td>${escapeHTML(name)}</td>
+                    <td>${formatMetric(item.precision)}</td>
+                    <td>${formatMetric(item.recall)}</td>
+                    <td>${formatMetric(item["f1-score"])}</td>
+                    <td>${formatMetric(item.auc)}</td>
+                    <td>${escapeHTML(item.support ?? 0)}</td>
+                </tr>
+            `;
+        }).join("");
+
+        const matrixHeader = classNames.map(name =>
+            `<th>${escapeHTML(name)}</th>`
+        ).join("");
+
+        const matrixRows = matrix.map((row, index) => `
+            <tr>
+                <th>${escapeHTML(classNames[index] ?? index)}</th>
+                ${
+                    (Array.isArray(row) ? row : [])
+                        .map(value => `<td>${escapeHTML(value)}</td>`)
+                        .join("")
+                }
+            </tr>
+        `).join("");
+
+        return `
+            <h2 class="task-heading">
+                ${escapeHTML(report.task ?? "UNKNOWN").toUpperCase()}
+                CLASSIFICATION
+            </h2>
+
+            <p>
+                Test samples:
+                <strong>${escapeHTML(report.test_sample_count ?? 0)}</strong>
+            </p>
+
+            <div class="metrics">
+                ${metricCard("Accuracy", report.accuracy)}
+                ${metricCard("Macro F1", report.macro_f1)}
+                ${metricCard("Weighted F1", report.weighted_f1)}
+                ${metricCard("ROC-AUC", report.auc)}
+            </div>
+
+            <p class="method">
+                AUC method: ${escapeHTML(report.auc_method ?? "N/A")}
+            </p>
+
+            <div class="panel">
+                <h3>Per-Class Performance</h3>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Class</th>
+                            <th>Precision</th>
+                            <th>Recall</th>
+                            <th>F1-Score</th>
+                            <th>AUC</th>
+                            <th>Support</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>${classRows}</tbody>
+                </table>
+            </div>
+
+            <div class="panel">
+                <h3>Confusion Matrix</h3>
+
+                <table class="matrix">
+                    <thead>
+                        <tr>
+                            <th>Actual / Predicted</th>
+                            ${matrixHeader}
+                        </tr>
+                    </thead>
+
+                    <tbody>${matrixRows}</tbody>
+                </table>
+            </div>
+        `;
+    }
+
+    async function loadDashboard() {
+        const container = document.getElementById("dashboard");
+
+        try {
+            const [humanitarian, informative] = await Promise.all([
+                loadReport("humanitarian"),
+                loadReport("informative")
+            ]);
+
+            container.innerHTML =
+                renderTask(humanitarian) +
+                renderTask(informative);
+
+        } catch (error) {
+            container.innerHTML = `
+                <div class="error">
+                    ${escapeHTML(error.message)}
+                </div>
+            `;
+        }
+    }
+
+    loadDashboard();
+</script>
+
+</body>
+</html>

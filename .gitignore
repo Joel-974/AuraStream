@@ -33,6 +33,7 @@ venv.bak/
 # Data and Models
 data/raw/
 data/processed/
+data/media/
 models/*.pkl
 models/*.joblib
 models/*.pt

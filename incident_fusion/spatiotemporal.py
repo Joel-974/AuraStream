@@ -1,7 +1,16 @@
 
 import math
-from datetime import datetime
+from datetime import datetime, timezone
 from difflib import SequenceMatcher
+
+
+def normalize_timestamp_utc(timestamp: datetime) -> datetime:
+    """Normalize a datetime to timezone-aware UTC, treating naive datetimes as UTC."""
+    if timestamp.tzinfo is None:
+        return timestamp.replace(tzinfo=timezone.utc)
+    return timestamp.astimezone(timezone.utc)
+
+
 def calculate_distance_km(
     latitude1: float,
     longitude1: float,
@@ -29,8 +38,9 @@ def calculate_distance_km(
         * math.cos(lat2)
         * math.sin(delta_lon / 2) ** 2
     )
+    a = min(1.0, max(0.0, a))
 
-    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
 
     return earth_radius_km * c
 
@@ -71,10 +81,10 @@ def are_reports_close_in_time(
     if max_time_difference_hours < 0:
         raise ValueError("max_time_difference_hours cannot be negative")
 
-    if timestamp1.tzinfo is None or timestamp2.tzinfo is None:
-        raise ValueError("Both timestamps must include timezone information")
+    normalized_t1 = normalize_timestamp_utc(timestamp1)
+    normalized_t2 = normalize_timestamp_utc(timestamp2)
 
-    time_difference = abs((timestamp1 - timestamp2).total_seconds())
+    time_difference = abs((normalized_t1 - normalized_t2).total_seconds())
 
     return time_difference <= max_time_difference_hours * 3600
 def are_reports_spatiotemporally_related(

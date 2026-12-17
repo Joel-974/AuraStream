@@ -86,3 +86,22 @@ class AuraStreamDecisionPayload(BaseModel):
     timestamp: datetime = Field(default_factory=_utc_now)
     classification: ClassificationResult
     decision: DecisionResult
+
+
+class ReportMediaResponse(BaseModel):
+    """Serialized metadata and storage reference for a disaster report media attachment."""
+    id: int
+    report_id: str
+    media_type: str
+    mime_type: str
+    original_filename: Optional[str] = None
+    storage_backend: str
+    storage_uri: str
+    file_size_bytes: Optional[int] = None
+    checksum_sha256: Optional[str] = None
+    duration_seconds: Optional[float] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    extracted_text: Optional[str] = None
+    media_metadata: Dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime

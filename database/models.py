@@ -8,7 +8,9 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -120,6 +122,11 @@ class DisasterReport(Base):
     )
 
     decisions: Mapped[List["DecisionRecord"]] = relationship(
+        back_populates="report", cascade="all, delete-orphan"
+    )
+
+    # Multimedia attachment relationship.
+    media_attachments: Mapped[List["ReportMedia"]] = relationship(
         back_populates="report", cascade="all, delete-orphan"
     )
 
@@ -242,4 +249,86 @@ class DecisionRecord(Base):
 
     classification: Mapped["ClassificationResultRecord"] = relationship(
         back_populates="decision"
+    )
+
+
+class ReportMedia(Base):
+    """Persisted multimedia attachment metadata and storage reference for a disaster report."""
+
+    __tablename__ = "report_media"
+    __table_args__ = (
+        CheckConstraint(
+            "media_type IN ('image', 'audio', 'video')",
+            name="ck_report_media_media_type",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+
+    report_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("disaster_reports.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    media_type: Mapped[str] = mapped_column(
+        String(20), nullable=False, index=True
+    )
+
+    mime_type: Mapped[str] = mapped_column(
+        String(128), nullable=False
+    )
+
+    original_filename: Mapped[Optional[str]] = mapped_column(
+        String(255), nullable=True
+    )
+
+    storage_backend: Mapped[str] = mapped_column(
+        String(50), nullable=False, default="local"
+    )
+
+    storage_uri: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )
+
+    file_size_bytes: Mapped[Optional[int]] = mapped_column(
+        BigInteger, nullable=True
+    )
+
+    checksum_sha256: Mapped[Optional[str]] = mapped_column(
+        String(64), nullable=True, index=True
+    )
+
+    duration_seconds: Mapped[Optional[float]] = mapped_column(
+        Float, nullable=True
+    )
+
+    width: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True
+    )
+
+    height: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True
+    )
+
+    extracted_text: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True
+    )
+
+    media_metadata: Mapped[Dict[str, Any]] = mapped_column(
+        JSON_VARIANT, nullable=False, default=dict
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        server_default=func.now(),
+    )
+
+    report: Mapped["DisasterReport"] = relationship(
+        back_populates="media_attachments"
     )

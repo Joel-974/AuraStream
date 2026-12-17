@@ -5,8 +5,14 @@ Reads connection parameters strictly from environment variables.
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 from sqlalchemy.engine import URL
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_MEDIA_ROOT = PROJECT_ROOT / "data" / "media"
+DEFAULT_MAX_MEDIA_SIZE_MB = 25
+DEFAULT_MEDIA_CHUNK_SIZE_BYTES = 65536
 
 
 def _parse_bool(value: Optional[str], default: bool = False) -> bool:
@@ -79,4 +85,45 @@ def get_database_settings() -> DatabaseSettings:
         echo=_parse_bool(os.getenv("AURASTREAM_DB_ECHO"), default=False),
         pool_size=int(os.getenv("AURASTREAM_DB_POOL_SIZE", "5")),
         max_overflow=int(os.getenv("AURASTREAM_DB_MAX_OVERFLOW", "10")),
+    )
+
+
+@dataclass(frozen=True)
+class MediaStorageSettings:
+    """Local filesystem multimedia storage settings loaded from environment variables."""
+
+    storage_root: Path
+    max_upload_size_bytes: int
+    chunk_size_bytes: int = DEFAULT_MEDIA_CHUNK_SIZE_BYTES
+
+
+def get_media_storage_settings() -> MediaStorageSettings:
+    """
+    Build MediaStorageSettings from environment variables.
+
+    Environment variables:
+    - AURASTREAM_MEDIA_ROOT: Base directory for uploaded media (default: <project_root>/data/media)
+    - AURASTREAM_MAX_MEDIA_SIZE_BYTES: Explicit byte limit (overrides MB setting if set)
+    - AURASTREAM_MAX_MEDIA_SIZE_MB: Maximum upload size in MiB (default: 25)
+    """
+    raw_root = os.getenv("AURASTREAM_MEDIA_ROOT")
+    if raw_root and raw_root.strip():
+        candidate = Path(raw_root.strip())
+        storage_root = candidate if candidate.is_absolute() else (PROJECT_ROOT / candidate)
+    else:
+        storage_root = DEFAULT_MEDIA_ROOT
+
+    raw_max_bytes = os.getenv("AURASTREAM_MAX_MEDIA_SIZE_BYTES")
+    if raw_max_bytes and raw_max_bytes.strip():
+        max_upload_size_bytes = int(raw_max_bytes.strip())
+    else:
+        max_mb = float(os.getenv("AURASTREAM_MAX_MEDIA_SIZE_MB", str(DEFAULT_MAX_MEDIA_SIZE_MB)))
+        max_upload_size_bytes = int(max_mb * 1024 * 1024)
+
+    if max_upload_size_bytes <= 0:
+        raise ValueError("Maximum media upload size must be positive.")
+
+    return MediaStorageSettings(
+        storage_root=storage_root.resolve(),
+        max_upload_size_bytes=max_upload_size_bytes,
     )

@@ -1,49 +1,91 @@
+
 """
 Pure-Python Evaluation Metrics for Classification.
-Computes Confusion Matrix, Accuracy, Precision, Recall, Macro-F1, and Weighted-F1.
-Zero dependencies on external C-binaries.
+Computes Confusion Matrix, Accuracy, Precision, Recall, Macro-F1,
+and Weighted-F1.
 """
 
 from collections import Counter
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 
-def compute_classification_metrics(y_true: List[str], y_pred: List[str]) -> Dict:
+def compute_classification_metrics(
+    y_true: List[str],
+    y_pred: List[str],
+) -> Dict:
     """
-    Compute full classification report and confusion matrix.
+    Compute classification metrics and confusion matrix.
+
+    Raises:
+        ValueError: If input lengths differ or labels are invalid.
     """
-    total = len(y_true)
-    if total == 0:
+    if len(y_true) != len(y_pred):
+        raise ValueError(
+            "y_true and y_pred must contain the same number of labels."
+        )
+
+    if not y_true:
         return {}
 
-    classes = sorted(list(set(y_true).union(set(y_pred))))
-    correct = sum(1 for yt, yp in zip(y_true, y_pred) if yt == yp)
+    if any(not isinstance(label, str) or not label.strip()
+           for label in y_true + y_pred):
+        raise ValueError("All labels must be non-empty strings.")
+
+    total = len(y_true)
+
+    classes = sorted(set(y_true).union(set(y_pred)))
+    correct = sum(
+        1 for actual, predicted in zip(y_true, y_pred)
+        if actual == predicted
+    )
     accuracy = correct / total
 
     # Confusion matrix
-    class_indices = {cls_name: i for i, cls_name in enumerate(classes)}
+    class_indices = {
+        class_name: index
+        for index, class_name in enumerate(classes)
+    }
+
     cm = [[0] * len(classes) for _ in range(len(classes))]
-    for yt, yp in zip(y_true, y_pred):
-        cm[class_indices[yt]][class_indices[yp]] += 1
+
+    for actual, predicted in zip(y_true, y_pred):
+        cm[class_indices[actual]][class_indices[predicted]] += 1
 
     per_class = {}
-    macro_p, macro_r, macro_f1 = 0.0, 0.0, 0.0
+    macro_p = 0.0
+    macro_r = 0.0
+    macro_f1 = 0.0
     weighted_f1 = 0.0
 
     true_counts = Counter(y_true)
 
-    for cls_name in classes:
-        idx = class_indices[cls_name]
-        tp = cm[idx][idx]
-        fp = sum(cm[r][idx] for r in range(len(classes)) if r != idx)
-        fn = sum(cm[idx][c] for c in range(len(classes)) if c != idx)
+    for class_name in classes:
+        index = class_indices[class_name]
 
-        precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
-        recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-        f1 = (2 * precision * recall) / (precision + recall) if (precision + recall) > 0 else 0.0
-        support = true_counts.get(cls_name, 0)
+        tp = cm[index][index]
+        fp = sum(
+            cm[row][index]
+            for row in range(len(classes))
+            if row != index
+        )
+        fn = sum(
+            cm[index][column]
+            for column in range(len(classes))
+            if column != index
+        )
 
-        per_class[cls_name] = {
+        precision = tp / (tp + fp) if (tp + fp) else 0.0
+        recall = tp / (tp + fn) if (tp + fn) else 0.0
+
+        f1 = (
+            2 * precision * recall / (precision + recall)
+            if (precision + recall)
+            else 0.0
+        )
+
+        support = true_counts.get(class_name, 0)
+
+        per_class[class_name] = {
             "precision": round(precision, 4),
             "recall": round(recall, 4),
             "f1-score": round(f1, 4),
@@ -55,10 +97,11 @@ def compute_classification_metrics(y_true: List[str], y_pred: List[str]) -> Dict
         macro_f1 += f1
         weighted_f1 += f1 * (support / total)
 
-    num_classes = len(classes)
-    macro_p /= num_classes
-    macro_r /= num_classes
-    macro_f1 /= num_classes
+    number_of_classes = len(classes)
+
+    macro_p /= number_of_classes
+    macro_r /= number_of_classes
+    macro_f1 /= number_of_classes
 
     return {
         "accuracy": round(accuracy, 4),
