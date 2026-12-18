@@ -4,6 +4,7 @@ Provides standalone prediction functions and safe input handling.
 Powered by pure-Python baseline model.
 """
 
+import os
 import sys
 from pathlib import Path
 from typing import Dict, Optional, Union
@@ -16,6 +17,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from classification.schemas import ClassificationResult, DisasterReportInput
 from classification.config import MODELS_DIR
 from classification.baseline_model import PureNaiveBayesClassifier
+from classification.distilbert_classifier import DistilBERTDisasterClassifier
 from preprocessing.text_cleaner import clean_text
 
 
@@ -25,14 +27,31 @@ class DisasterClassifier:
     Supports on-demand loading, graceful missing model fallbacks, and probability ranking.
     """
 
-    def __init__(self, task: str = "humanitarian", model_path: Optional[Path] = None):
+    def __init__(
+        self,
+        task: str = "humanitarian",
+        model_path: Optional[Path] = None,
+        backend: Optional[str] = None,
+    ):
         self.task = task
         self.model_path = model_path or (MODELS_DIR / f"baseline_{task}.json")
+        self.backend = (backend or os.getenv("AURASTREAM_TEXT_BACKEND", "auto")).lower()
         self.model = None
+        self._distilbert: Optional[DistilBERTDisasterClassifier] = None
         self._load_model()
 
     def _load_model(self) -> None:
-        """Load trained model parameters from disk if available."""
+        """Load DistilBERT (if configured/available) or fall back to baseline."""
+        if self.backend in ("auto", "distilbert") and self.model_path == (MODELS_DIR / f"baseline_{self.task}.json"):
+            db = DistilBERTDisasterClassifier(task=self.task)
+            if db.is_available:
+                self._distilbert = db
+                self.model = db
+                return
+            if self.backend == "distilbert":
+                self.model = None
+                return
+
         if self.model_path.exists():
             try:
                 self.model = PureNaiveBayesClassifier.load(self.model_path)
@@ -88,6 +107,9 @@ class DisasterClassifier:
             )
 
         try:
+            if self._distilbert is not None:
+                return self._distilbert.predict(input_data)
+
             top_class, top_conf, prob_dict = self.model.predict_single(cleaned_text)
 
             status = "predicted"
