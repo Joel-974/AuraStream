@@ -16,6 +16,7 @@ import asyncio
 import logging
 import os
 import sys
+import time
 import uuid
 from typing import Any
 
@@ -25,8 +26,15 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from aiogram import Bot, Dispatcher, F
-from aiogram.filters import CommandStart
-from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup
+from aiogram.filters import Command, CommandStart
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    Message,
+    ReplyKeyboardMarkup,
+)
 import httpx
 from sqlalchemy import select
 
@@ -43,6 +51,31 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 API_BASE_URL = os.environ.get("INGEST_API_URL", "http://127.0.0.1:8000").rstrip("/")
 
 adapter = TelegramAdapter()
+
+PENDING_LOCATION_TTL_SECS = 300.0
+pending_locations: dict[int, tuple[float, float, float]] = {}
+pending_location_payloads: dict[int, dict[str, Any]] = {}
+
+
+def pop_pending_location(chat_id: int) -> tuple[float, float] | None:
+    """Return and remove a non-expired (lat, lon) saved for `chat_id`, or None."""
+    entry = pending_locations.pop(chat_id, None)
+    pending_location_payloads.pop(chat_id, None)
+    if entry is None:
+        return None
+    lat, lon, saved_at = entry
+    if (time.time() - saved_at) > PENDING_LOCATION_TTL_SECS:
+        return None
+    return lat, lon
+
+
+def get_send_pin_keyboard() -> InlineKeyboardMarkup:
+    """Quick inline button allowing a user to submit a bare pin without a description."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="📌 Send Pin Only", callback_data="send_pin_only")]
+        ]
+    )
 
 
 def get_emergency_keyboard() -> ReplyKeyboardMarkup:
@@ -109,6 +142,14 @@ async def forward_to_api(message: Message, bot: Bot | None = None) -> None:
         if saved_media_path:
             raw_report.media_path = saved_media_path
 
+        # Attach saved GPS coordinates if user previously shared a location pin
+        attached_gps = False
+        if not message.location and getattr(message, "chat", None) is not None:
+            saved_coords = pop_pending_location(int(message.chat.id))
+            if saved_coords is not None:
+                raw_report.lat, raw_report.lon = saved_coords
+                attached_gps = True
+
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(
                 f"{API_BASE_URL}/v1/reports",
@@ -131,9 +172,14 @@ async def forward_to_api(message: Message, bot: Bot | None = None) -> None:
                     extra_note = " (Audio recorded & queued for transcription)"
                 elif message.photo:
                     extra_note = " (Photo captured & queued for vision analysis)"
-                await message.reply(
-                    f"✅ Report #{short_id} received.{extra_note}"
-                )
+                if attached_gps:
+                    await message.reply(
+                        f"✅ Report #{short_id} received with your GPS location.{extra_note}"
+                    )
+                else:
+                    await message.reply(
+                        f"✅ Report #{short_id} received.{extra_note}"
+                    )
             logger.info(
                 f"Successfully forwarded message {message.message_id} -> Report #{short_id}"
             )
@@ -151,6 +197,70 @@ async def forward_to_api(message: Message, bot: Bot | None = None) -> None:
             )
         except Exception:
             pass
+
+
+async def handle_location_message(message: Message) -> None:
+    """Save the user's GPS pin for up to 5 minutes so the next description attaches it."""
+    try:
+        if not message.location or not getattr(message, "chat", None):
+            return
+        chat_id = int(message.chat.id)
+        pending_locations[chat_id] = (
+            float(message.location.latitude),
+            float(message.location.longitude),
+            time.time(),
+        )
+        pending_location_payloads[chat_id] = message.model_dump(mode="json")
+        await message.reply(
+            "📍 Location saved. Now send a short message, voice note, or photo describing "
+            "the emergency (this location will be attached automatically for the next 5 minutes).\n\n"
+            "Or tap **📌 Send Pin Only** (or send /send_pin) to submit just the GPS pin.",
+            reply_markup=get_send_pin_keyboard(),
+            parse_mode="Markdown",
+        )
+    except Exception as exc:
+        logger.exception("Unhandled exception saving location: %s", exc)
+
+
+async def submit_pending_pin(chat_id: int, reply_target: Message) -> None:
+    """Submit a previously saved bare GPS pin if the user chooses not to add a description."""
+    try:
+        saved_payload = pending_location_payloads.pop(chat_id, None)
+        saved_coords = pop_pending_location(chat_id)
+        if saved_coords is None or saved_payload is None:
+            await reply_target.reply(
+                "ℹ️ No saved location found (locations expire after 5 minutes). "
+                "Tap 📍 Share Location to send a new pin."
+            )
+            return
+
+        raw_report = adapter.to_raw_report({"message": saved_payload})
+        raw_report.lat, raw_report.lon = saved_coords
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{API_BASE_URL}/v1/reports",
+                json=raw_report.model_dump(mode="json"),
+            )
+
+        if resp.status_code == 202:
+            data = resp.json()
+            short_id = str(data.get("report_id", ""))[:8]
+            if data.get("duplicate", False):
+                await reply_target.reply(
+                    f"ℹ️ Report #{short_id} already received (duplicate logged)."
+                )
+            else:
+                await reply_target.reply(
+                    f"✅ Report #{short_id} received with your GPS location."
+                )
+        else:
+            logger.error("Ingestion API error submitting bare pin (%s): %s", resp.status_code, resp.text)
+            await reply_target.reply(
+                "⚠️ Report could not be recorded at this moment. Please try again shortly."
+            )
+    except Exception as exc:
+        logger.exception("Unhandled exception submitting pending pin: %s", exc)
 
 
 def format_routed_notification(
@@ -385,13 +495,27 @@ async def main() -> None:
         except Exception as exc:
             logger.exception(f"Error handling /start: {exc}")
 
+    @dp.message(Command("send_pin"))
+    async def cmd_send_pin(message: Message) -> None:
+        if getattr(message, "chat", None) is not None:
+            await submit_pending_pin(int(message.chat.id), message)
+
+    @dp.callback_query(F.data == "send_pin_only")
+    async def cb_send_pin_only(callback: CallbackQuery) -> None:
+        try:
+            await callback.answer()
+            if callback.message is not None:
+                await submit_pending_pin(int(callback.message.chat.id), callback.message)
+        except Exception as exc:
+            logger.exception("Error in send_pin_only callback: %s", exc)
+
     @dp.message(F.text & ~F.text.startswith("/"))
     async def msg_text_handler(message: Message) -> None:
         await forward_to_api(message, bot)
 
     @dp.message(F.location)
     async def msg_location_handler(message: Message) -> None:
-        await forward_to_api(message, bot)
+        await handle_location_message(message)
 
     @dp.message(F.voice | F.audio)
     async def msg_audio_handler(message: Message) -> None:

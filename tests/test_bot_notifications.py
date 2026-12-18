@@ -208,3 +208,94 @@ async def test_handle_routed_event_resolved_and_non_telegram_skipped():
 
     mock_bot.send_message.assert_not_awaited()
     mock_bus.ack.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_location_then_text_attaches_gps_and_respects_ttl():
+    """Location pin is saved in pending_locations and attached to the next text report unless expired."""
+    bot_main.pending_locations.clear()
+    bot_main.pending_location_payloads.clear()
+    chat_id = 555777999
+
+    # 1. User sends a location pin -> saved without calling API
+    loc_msg = MagicMock()
+    loc_msg.chat = MagicMock(id=chat_id)
+    loc_msg.message_id = 101
+    loc_msg.location = MagicMock(latitude=9.9312, longitude=76.2673)
+    loc_msg.model_dump.return_value = {
+        "message_id": 101,
+        "from": {"id": chat_id},
+        "chat": {"id": chat_id, "type": "private"},
+        "location": {"latitude": 9.9312, "longitude": 76.2673},
+    }
+    loc_msg.reply = AsyncMock()
+
+    await bot_main.handle_location_message(loc_msg)
+    assert chat_id in bot_main.pending_locations
+    lat, lon, _ = bot_main.pending_locations[chat_id]
+    assert lat == pytest.approx(9.9312)
+    assert lon == pytest.approx(76.2673)
+    loc_msg.reply.assert_awaited_once()
+    assert "Location saved" in loc_msg.reply.call_args.args[0]
+
+    # 2. User sends a follow-up text report -> attaches saved GPS & clears store
+    text_msg = MagicMock()
+    text_msg.chat = MagicMock(id=chat_id)
+    text_msg.message_id = 102
+    text_msg.voice = None
+    text_msg.audio = None
+    text_msg.photo = None
+    text_msg.location = None
+    text_msg.model_dump.return_value = {
+        "message_id": 102,
+        "from": {"id": chat_id},
+        "chat": {"id": chat_id, "type": "private"},
+        "text": "Severe road flooding near Ernakulam South",
+    }
+    text_msg.reply = AsyncMock()
+
+    rep_id = str(uuid.uuid4())
+    mock_resp = MagicMock(status_code=202)
+    mock_resp.json.return_value = {"report_id": rep_id, "duplicate": False}
+    mock_post = AsyncMock(return_value=mock_resp)
+
+    mock_client = MagicMock()
+    mock_client.post = mock_post
+    mock_client_cm = AsyncMock()
+    mock_client_cm.__aenter__.return_value = mock_client
+
+    with patch.object(bot_main.httpx, "AsyncClient", return_value=mock_client_cm):
+        await bot_main.forward_to_api(text_msg, bot=None)
+
+    assert chat_id not in bot_main.pending_locations
+    posted_json = mock_post.call_args.kwargs["json"]
+    assert posted_json["lat"] == pytest.approx(9.9312)
+    assert posted_json["lon"] == pytest.approx(76.2673)
+    assert posted_json["text"] == "Severe road flooding near Ernakulam South"
+    assert f"✅ Report #{rep_id[:8]} received with your GPS location." in text_msg.reply.call_args.args[0]
+
+    # 3. Expired location (> 5 min old) is NOT attached
+    bot_main.pending_locations[chat_id] = (10.5, 76.2, 0.0)
+    text_msg2 = MagicMock()
+    text_msg2.chat = MagicMock(id=chat_id)
+    text_msg2.message_id = 103
+    text_msg2.voice = None
+    text_msg2.audio = None
+    text_msg2.photo = None
+    text_msg2.location = None
+    text_msg2.model_dump.return_value = {
+        "message_id": 103,
+        "from": {"id": chat_id},
+        "chat": {"id": chat_id, "type": "private"},
+        "text": "Power line down",
+    }
+    text_msg2.reply = AsyncMock()
+    mock_post.reset_mock()
+
+    with patch.object(bot_main.httpx, "AsyncClient", return_value=mock_client_cm):
+        await bot_main.forward_to_api(text_msg2, bot=None)
+
+    posted_json2 = mock_post.call_args.kwargs["json"]
+    assert posted_json2["lat"] is None
+    assert posted_json2["lon"] is None
+    assert "with your GPS location" not in text_msg2.reply.call_args.args[0]
