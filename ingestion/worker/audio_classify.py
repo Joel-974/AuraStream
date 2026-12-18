@@ -12,7 +12,7 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Optional
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional
 
 import httpx
 
@@ -24,6 +24,9 @@ from ingestion.worker.extract import (
 )
 from ingestion.worker.transcribe import TranscriptionResult
 from shared.schemas import ExtractedDetails, IncidentType
+
+if TYPE_CHECKING:
+    from ingestion.worker.audio_emotion import AudioEmotionResult
 
 logger = logging.getLogger("aurastream.worker.audio_classify")
 
@@ -53,6 +56,7 @@ class AudioClassificationResult:
     stt_confidence: float | None = None
     speech_clarity: str = "none"
     supporting_evidence: dict[str, Any] = field(default_factory=dict)
+    emotion_result: Any | None = None
 
 
 def assess_speech_clarity(transcription: TranscriptionResult) -> str:
@@ -233,6 +237,7 @@ async def classify_audio_report(
     model: str | None = None,
     client: httpx.AsyncClient | None = None,
     extractor: ExtractorFn | None = None,
+    emotion_result: Any | None = None,
 ) -> AudioClassificationResult:
     """
     Classify an audio report into `IncidentType` and extract structured disaster fields.
@@ -240,9 +245,12 @@ async def classify_audio_report(
     - Reuses `extract_details` (Ollama constrained JSON) when speech/text is available.
     - Safely classifies silent, empty, or unintelligible audio without speech/caption
       as non-disaster (`is_report=False`, `IncidentType.none`) without inventing details.
+    - Preserves optional `emotion_result` strictly as auxiliary acoustic evidence.
     """
     clarity = assess_speech_clarity(transcription)
     evidence = _build_supporting_evidence(transcription, clarity)
+    if emotion_result is not None and hasattr(emotion_result, "to_metadata_dict"):
+        evidence["acoustic_emotion"] = emotion_result.to_metadata_dict()
     transcript_str = transcription.transcript.strip() or None
     caption_str = text_content.strip()
 
@@ -271,6 +279,7 @@ async def classify_audio_report(
             stt_confidence=transcription.confidence,
             speech_clarity=clarity,
             supporting_evidence=evidence,
+            emotion_result=emotion_result,
         )
 
     # Unintelligible STT fragment guard (extremely low confidence + high no_speech_prob)
@@ -296,6 +305,7 @@ async def classify_audio_report(
             stt_confidence=transcription.confidence,
             speech_clarity=clarity,
             supporting_evidence=evidence,
+            emotion_result=emotion_result,
         )
 
     prompt_input = build_audio_extraction_input(transcription, text_content=caption_str)
@@ -320,6 +330,7 @@ async def classify_audio_report(
         stt_confidence=transcription.confidence,
         speech_clarity=clarity,
         supporting_evidence=evidence,
+        emotion_result=emotion_result,
     )
 
 

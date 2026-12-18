@@ -1,0 +1,20 @@
+{
+  "id_to_label": {
+    "0": "angry",
+    "1": "drunk",
+    "2": "painful",
+    "3": "stressful"
+  },
+  "label_to_id": {
+    "angry": 0,
+    "drunk": 1,
+    "painful": 2,
+    "stressful": 3
+  },
+  "labels": [
+    "angry",
+    "drunk",
+    "painful",
+    "stressful"
+  ]
+}

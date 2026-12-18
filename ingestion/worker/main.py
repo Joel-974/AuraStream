@@ -48,6 +48,7 @@ from ingestion.db import get_session
 from ingestion.logging import setup_structured_logging
 from ingestion.models import ExtractedDetails, RawReport
 from ingestion.worker.audio_classify import build_extracted_details, classify_audio_report
+from ingestion.worker.audio_emotion import predict_audio_emotion_safe
 from ingestion.worker.extract import RawExtraction, extract_details
 from preprocessing.text_cleaner import clean_text
 from shared.schemas import (
@@ -292,10 +293,12 @@ async def process_event(event: dict) -> bool:
             if media_path:
                 logger.info(f"Transcribing audio file for report {report_id}: {media_path}...")
                 stt_result = await _transcribe_for_worker(media_path)
+                emotion_result = await asyncio.to_thread(predict_audio_emotion_safe, media_path)
                 audio_result = await classify_audio_report(
                     stt_result,
                     text_content=text_content,
                     extractor=extract_details,
+                    emotion_result=emotion_result,
                 )
                 extracted = audio_result.extraction
                 model_name = audio_result.model
@@ -328,11 +331,14 @@ async def process_event(event: dict) -> bool:
             else None
         )
         if raw_report.modality != Modality.audio and isinstance(extra_audio_path, str) and extra_audio_path.strip():
-            stt_result = await _transcribe_for_worker(extra_audio_path.strip())
+            extra_path = extra_audio_path.strip()
+            stt_result = await _transcribe_for_worker(extra_path)
+            emotion_result = await asyncio.to_thread(predict_audio_emotion_safe, extra_path)
             audio_result = await classify_audio_report(
                 stt_result,
                 text_content=raw_report.text or "",
                 extractor=extract_details,
+                emotion_result=emotion_result,
             )
             audio_transcript = audio_result.transcript
             detected_lang = audio_result.language or detected_lang

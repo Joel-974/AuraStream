@@ -1,0 +1,55 @@
+{
+  "seed": 42,
+  "selected_model": "logmel_cnn",
+  "artifact_file": "cnn_model.pt",
+  "split_speakers": {
+    "train": [
+      "Speaker1",
+      "Speaker2",
+      "Speaker3",
+      "Speaker4",
+      "Speaker5",
+      "Speaker6",
+      "Speaker7",
+      "Speaker8",
+      "Speaker9",
+      "Speaker10",
+      "Speaker11",
+      "Speaker13"
+    ],
+    "val": [
+      "Speaker12",
+      "Speaker14",
+      "Speaker15"
+    ],
+    "test": [
+      "Speaker16",
+      "Speaker17",
+      "Speaker18"
+    ]
+  },
+  "split_counts": {
+    "train_raw": 242,
+    "train_augmented": 183,
+    "train_total": 425,
+    "val_natural": 48,
+    "test_natural": 48
+  },
+  "candidate_params": {
+    "mfcc_svm": {
+      "C": 5.0,
+      "gamma": "scale",
+      "kernel": "rbf"
+    },
+    "mfcc_random_forest": {
+      "n_estimators": 200,
+      "max_depth": 14
+    },
+    "logmel_cnn": {
+      "epochs": 45,
+      "best_epoch": 30,
+      "lr": 0.001,
+      "dropout": 0.35
+    }
+  }
+}

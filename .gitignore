@@ -37,6 +37,10 @@ models/*.pkl
 models/*.joblib
 models/*.pt
 models/*.bin
+models/**/*.pkl
+models/**/*.joblib
+models/**/*.pt
+models/**/*.bin
 models/transformer/
 
 # Testing & Coverage

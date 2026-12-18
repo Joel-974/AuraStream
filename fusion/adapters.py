@@ -152,6 +152,16 @@ def from_audio_classification(
         else ModalityStatus.available
     )
 
+    meta: dict[str, Any] = {
+        "speech_clarity": audio_result.speech_clarity,
+        "language": audio_result.language,
+        **audio_result.supporting_evidence,
+    }
+    if audio_result.emotion_result is not None and hasattr(
+        audio_result.emotion_result, "to_metadata_dict"
+    ):
+        meta["acoustic_emotion"] = audio_result.emotion_result.to_metadata_dict()
+
     return ModalityPrediction(
         report_id=str(report_id),
         modality=ModalityName.audio,
@@ -170,11 +180,7 @@ def from_audio_classification(
         timestamp=timestamp,
         model=audio_result.model,
         prompt_version=audio_result.prompt_version,
-        metadata={
-            "speech_clarity": audio_result.speech_clarity,
-            "language": audio_result.language,
-            **audio_result.supporting_evidence,
-        },
+        metadata=meta,
     )
 
 
