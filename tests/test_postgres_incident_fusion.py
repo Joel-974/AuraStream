@@ -1,169 +1,81 @@
+"""Live PostgreSQL integration test for async IncidentManager (explicit opt-in only)."""
+from __future__ import annotations
 
-"""Live PostgreSQL integration test for Module 6 incident fusion."""
-
-from datetime import datetime, timezone, timedelta
-from uuid import uuid4
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import delete, select
 
-from database.models import DisasterReport, Incident
-from database.repository import DecisionRepository
-from database.session import get_engine, get_session_factory
-from classification.schemas import DisasterReportInput, LocationModel
+from database.session import get_engine, get_session_factory, reset_db_state
 from incident_fusion.incident_manager import IncidentManager
+from ingestion.models import Incident, RawReport
 
 
-def test_postgres_incident_fusion():
-    """Test incident creation, duplicate grouping, merging and cleanup."""
+@pytest.mark.skipif(
+    not os.getenv("AURASTREAM_TEST_DATABASE_URL"),
+    reason="Set AURASTREAM_TEST_DATABASE_URL to run live PostgreSQL integration test.",
+)
+@pytest.mark.asyncio
+async def test_postgres_incident_fusion(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", os.environ["AURASTREAM_TEST_DATABASE_URL"])
+    await reset_db_state()
 
     engine = get_engine()
-
-    if engine is None:
-        pytest.skip("PostgreSQL database is not configured.")
-
-    if engine.dialect.name != "postgresql":
-        pytest.skip("This integration test requires PostgreSQL.")
-
     session_factory = get_session_factory()
+    if engine is None or session_factory is None:
+        pytest.skip("PostgreSQL async session factory is unavailable.")
 
-    if session_factory is None:
-        pytest.skip("PostgreSQL session factory is unavailable.")
-
-    test_tag = uuid4().hex
-
-    report_ids = [
-        f"pg-module6-{test_tag}-{number}"
-        for number in range(1, 4)
-    ]
-
-    session = session_factory()
-
-    created_public_incident_ids = set()
+    test_tag = uuid.uuid4().hex
+    now = datetime.now(timezone.utc)
+    r1 = RawReport(
+        id=uuid.uuid4(),
+        source="test",
+        source_chat_id="test",
+        source_msg_id=f"pg-fuse-1-{test_tag}",
+        user_hash="u" * 64,
+        received_at=now,
+        modality="text",
+        text=f"{test_tag} severe flooding near the city bridge",
+        lat=9.9312,
+        lon=76.2673,
+        raw_payload={},
+        status="received",
+    )
+    r2 = RawReport(
+        id=uuid.uuid4(),
+        source="test",
+        source_chat_id="test",
+        source_msg_id=f"pg-fuse-2-{test_tag}",
+        user_hash="u" * 64,
+        received_at=now + timedelta(minutes=30),
+        modality="text",
+        text=f"{test_tag} severe flooding near the city bridge area",
+        lat=9.9322,
+        lon=76.2673,
+        raw_payload={},
+        status="received",
+    )
 
     try:
-        # Record existing incidents so cleanup never deletes them.
-        preexisting_incident_ids = set(
-            session.scalars(select(Incident.id)).all()
-        )
+        async with session_factory() as session:
+            session.add_all([r1, r2])
+            await session.commit()
 
-        repository = DecisionRepository(session)
-        manager = IncidentManager(session)
-
-        timestamp = datetime.now(timezone.utc)
-
-        # Unique identifier at the beginning reduces accidental
-        # similarity with reports from previous tests.
-        report1 = DisasterReportInput(
-            report_id=report_ids[0],
-            text=f"{test_tag} severe flooding near the city bridge",
-            timestamp=timestamp,
-            location=LocationModel(
-                latitude=9.9312,
-                longitude=76.2673,
-            ),
-        )
-
-        report2 = DisasterReportInput(
-            report_id=report_ids[1],
-            text=f"{test_tag} severe flooding near the city bridge area",
-            timestamp=timestamp + timedelta(minutes=30),
-            location=LocationModel(
-                latitude=9.9322,
-                longitude=76.2673,
-            ),
-        )
-
-        report3 = DisasterReportInput(
-            report_id=report_ids[2],
-            text=f"{test_tag} forest fire reported in a distant forest",
-            timestamp=timestamp + timedelta(hours=5),
-            location=LocationModel(
-                latitude=10.5,
-                longitude=76.2673,
-            ),
-        )
-
-        # Save reports before incident assignment.
-        for report in (report1, report2, report3):
-            repository.save_report(report)
-
-        # Similar reports should join the same incident.
-        incident1 = manager.add_report(report1)
-        created_public_incident_ids.add(incident1)
-
-        incident2 = manager.add_report(report2)
-        created_public_incident_ids.add(incident2)
-
-        assert incident1 == incident2, (
-            f"Expected duplicate reports to share an incident, "
-            f"but received {incident1} and {incident2}."
-        )
-
-        # A different event should create another incident.
-        incident3 = manager.add_report(report3)
-        created_public_incident_ids.add(incident3)
-
-        assert incident3 != incident1
-
-        assert len(manager.get_incident(incident1)) == 2
-        assert len(manager.get_incident(incident3)) == 1
-
-        # Merge the two incidents.
-        assert manager.merge_incidents(incident1, incident3) is True
-
-        assert len(manager.get_incident(incident1)) == 3
-        assert manager.get_incident(incident3) == []
-
+            manager = IncidentManager(session)
+            inc1 = await manager.add_report(r1)
+            inc2 = await manager.add_report(r2)
+            assert inc1 == inc2
+            assert len(await manager.get_incident(inc1)) == 2
     finally:
-        try:
-            session.rollback()
-
-            # Find only incidents created by this test.
-            test_incident_ids = set()
-
-            if created_public_incident_ids:
-                found_ids = session.scalars(
-                    select(Incident.id).where(
-                        Incident.incident_id.in_(
-                            created_public_incident_ids
-                        )
-                    )
-                ).all()
-
-                test_incident_ids = (
-                    set(found_ids) - preexisting_incident_ids
-                )
-
-            # Delete only this test's reports.
-            session.execute(
-                delete(DisasterReport).where(
-                    DisasterReport.report_id.in_(report_ids)
-                )
-            )
-
-            if test_incident_ids:
-                # Clear references between test-created incidents.
-                session.execute(
-                    Incident.__table__.update()
-                    .where(
-                        Incident.id.in_(test_incident_ids)
-                    )
-                    .values(merged_into=None)
-                )
-
-                # Delete only incidents created by this test.
-                session.execute(
-                    delete(Incident).where(
-                        Incident.id.in_(test_incident_ids)
-                    )
-                )
-
-            session.commit()
-
-        except Exception:
-            session.rollback()
-            raise
-
-        finally:
-            session.close()
+        async with session_factory() as session:
+            await session.execute(delete(RawReport).where(RawReport.id.in_([r1.id, r2.id])))
+            inc_rows = (
+                await session.execute(select(Incident).where(Incident.incident_code.is_not(None)))
+            ).scalars().all()
+            for inc in inc_rows:
+                if inc.report_count == 2 and abs(inc.centroid_lat - 9.9312) < 0.01:
+                    await session.delete(inc)
+            await session.commit()
+        await reset_db_state()

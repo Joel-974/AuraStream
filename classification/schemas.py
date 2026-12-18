@@ -2,9 +2,12 @@
 Pydantic schemas for AuraStream Classification and Decision Engine.
 Defines strict data contracts for incoming disaster reports and outgoing decision payloads.
 """
+from __future__ import annotations
 
-from typing import Dict, List, Optional, Any
+import uuid
 from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Union
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -90,8 +93,8 @@ class AuraStreamDecisionPayload(BaseModel):
 
 class ReportMediaResponse(BaseModel):
     """Serialized metadata and storage reference for a disaster report media attachment."""
-    id: int
-    report_id: str
+    id: uuid.UUID
+    report_id: Union[uuid.UUID, str]
     media_type: str
     mime_type: str
     original_filename: Optional[str] = None

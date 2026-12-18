@@ -1,4 +1,3 @@
-
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,7 +6,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 
 from classification.ingestion_adapter import router
-from database.session import init_db, reset_db_state
+from database.session import reset_db_state
+from ingestion.db import close_engine
 
 
 # Project paths
@@ -18,11 +18,12 @@ MODELS_DIR = PROJECT_ROOT / "models"
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    init_db()
+    # Schema is managed exclusively by Alembic migrations (no Base.metadata.create_all()).
     try:
         yield
     finally:
-        reset_db_state()
+        await reset_db_state()
+        await close_engine()
 
 
 app = FastAPI(
@@ -40,17 +41,17 @@ app.include_router(router)
 def home():
     return {
         "message": "Welcome to AuraStream",
-        "status": "running"
+        "status": "running",
     }
 
 
-# Dashboard page
+# Legacy evaluation dashboard page (deprecated in favor of geospatial/static/dashboard.html)
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard():
     if not DASHBOARD_FILE.exists():
         raise HTTPException(
             status_code=404,
-            detail="Dashboard HTML file not found"
+            detail="Dashboard HTML file not found",
         )
 
     return DASHBOARD_FILE.read_text(encoding="utf-8")
@@ -64,7 +65,7 @@ def get_evaluation_report(task: str):
     if task not in allowed_tasks:
         raise HTTPException(
             status_code=404,
-            detail="Evaluation report not found"
+            detail="Evaluation report not found",
         )
 
     report_file = MODELS_DIR / f"evaluation_{task}.json"
@@ -72,7 +73,7 @@ def get_evaluation_report(task: str):
     if not report_file.exists():
         raise HTTPException(
             status_code=404,
-            detail="Evaluation report has not been generated yet"
+            detail="Evaluation report has not been generated yet",
         )
 
     try:
@@ -82,5 +83,5 @@ def get_evaluation_report(task: str):
     except json.JSONDecodeError:
         raise HTTPException(
             status_code=500,
-            detail="Evaluation report contains invalid JSON"
+            detail="Evaluation report contains invalid JSON",
         )

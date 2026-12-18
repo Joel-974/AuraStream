@@ -1,16 +1,18 @@
 """
-Database configuration for AuraStream PostgreSQL persistence.
+Database and multimedia storage configuration for AuraStream.
 Reads connection parameters strictly from environment variables.
 """
+from __future__ import annotations
 
 import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
+
 from sqlalchemy.engine import URL
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_MEDIA_ROOT = PROJECT_ROOT / "data" / "media"
+DEFAULT_MEDIA_ROOT = PROJECT_ROOT / "media"
 DEFAULT_MAX_MEDIA_SIZE_MB = 25
 DEFAULT_MEDIA_CHUNK_SIZE_BYTES = 65536
 
@@ -22,12 +24,17 @@ def _parse_bool(value: Optional[str], default: bool = False) -> bool:
 
 
 def _normalize_postgres_url(raw_url: str) -> str:
-    """Ensure PostgreSQL URLs use the psycopg (v3) SQLAlchemy dialect."""
+    """Ensure PostgreSQL URLs use the asyncpg SQLAlchemy dialect."""
     cleaned = raw_url.strip()
-    if cleaned.startswith("postgres://"):
-        return "postgresql+psycopg://" + cleaned[len("postgres://"):]
-    if cleaned.startswith("postgresql://"):
-        return "postgresql+psycopg://" + cleaned[len("postgresql://"):]
+    for prefix in (
+        "postgres://",
+        "postgresql://",
+        "postgresql+psycopg://",
+        "postgresql+psycopg2://",
+        "postgresql+asyncpg://",
+    ):
+        if cleaned.startswith(prefix):
+            return "postgresql+asyncpg://" + cleaned[len(prefix):]
     return cleaned
 
 
@@ -71,7 +78,7 @@ def get_database_settings() -> DatabaseSettings:
             db_port = int(os.getenv("AURASTREAM_DB_PORT", "5432"))
             db_password = os.getenv("AURASTREAM_DB_PASSWORD")
             url_obj = URL.create(
-                drivername="postgresql+psycopg",
+                drivername="postgresql+asyncpg",
                 username=db_user,
                 password=db_password,
                 host=db_host,
@@ -102,7 +109,7 @@ def get_media_storage_settings() -> MediaStorageSettings:
     Build MediaStorageSettings from environment variables.
 
     Environment variables:
-    - AURASTREAM_MEDIA_ROOT: Base directory for uploaded media (default: <project_root>/data/media)
+    - AURASTREAM_MEDIA_ROOT: Base directory for uploaded media (default: <project_root>/media)
     - AURASTREAM_MAX_MEDIA_SIZE_BYTES: Explicit byte limit (overrides MB setting if set)
     - AURASTREAM_MAX_MEDIA_SIZE_MB: Maximum upload size in MiB (default: 25)
     """

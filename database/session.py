@@ -1,35 +1,53 @@
 """
-Database engine and SQLAlchemy session management for AuraStream.
-"""
+Async SQLAlchemy 2 engine and AsyncSession management for AuraStream.
 
-from typing import Generator, Optional
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session, sessionmaker
+Replaces legacy synchronous Session / Base.metadata.create_all() setup with
+create_async_engine / AsyncSession / async_sessionmaker aligned with ingestion/db.py.
+"""
+from __future__ import annotations
+
+import os
+from typing import AsyncGenerator, Optional
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.pool import NullPool
 
 from database.config import DatabaseSettings, get_database_settings
-from database.models import Base
 
-_engine: Optional[Engine] = None
-_SessionLocal: Optional[sessionmaker[Session]] = None
+_engine: Optional[AsyncEngine] = None
+_SessionLocal: Optional[async_sessionmaker[AsyncSession]] = None
 _configured_url: Optional[str] = None
 
 
-def create_db_engine(settings: Optional[DatabaseSettings] = None) -> Optional[Engine]:
-    """Create a SQLAlchemy Engine from settings, or return None if not configured."""
+def create_db_engine(settings: Optional[DatabaseSettings] = None) -> Optional[AsyncEngine]:
+    """Create an AsyncEngine from settings, or return None if not configured."""
     resolved = settings or get_database_settings()
     if not resolved.is_configured or not resolved.database_url:
         return None
 
     url = resolved.database_url
+    is_testing = os.environ.get("TESTING", "").lower() in ("1", "true")
     if url.startswith("sqlite"):
-        return create_engine(
+        return create_async_engine(
             url,
             echo=resolved.echo,
-            connect_args={"check_same_thread": False},
+            poolclass=NullPool,
         )
 
-    return create_engine(
+    if is_testing:
+        return create_async_engine(
+            url,
+            echo=resolved.echo,
+            poolclass=NullPool,
+        )
+
+    return create_async_engine(
         url,
         echo=resolved.echo,
         pool_pre_ping=True,
@@ -38,47 +56,39 @@ def create_db_engine(settings: Optional[DatabaseSettings] = None) -> Optional[En
     )
 
 
-def get_engine() -> Optional[Engine]:
-    """Return a cached SQLAlchemy Engine if database settings are configured."""
+def get_engine() -> Optional[AsyncEngine]:
+    """Return a cached AsyncEngine if database settings are configured."""
     global _engine, _SessionLocal, _configured_url
     settings = get_database_settings()
     if not settings.is_configured:
         return None
 
     if _engine is None or _configured_url != settings.database_url:
-        if _engine is not None:
-            _engine.dispose()
         _engine = create_db_engine(settings)
         _configured_url = settings.database_url
         _SessionLocal = (
-            sessionmaker(bind=_engine, autocommit=False, autoflush=False, expire_on_commit=False)
+            async_sessionmaker(
+                bind=_engine,
+                class_=AsyncSession,
+                autocommit=False,
+                autoflush=False,
+                expire_on_commit=False,
+            )
             if _engine is not None
             else None
         )
     return _engine
 
 
-def get_session_factory() -> Optional[sessionmaker[Session]]:
-    """Return a cached sessionmaker if the database is configured."""
+def get_session_factory() -> Optional[async_sessionmaker[AsyncSession]]:
+    """Return a cached async_sessionmaker if the database is configured."""
     get_engine()
     return _SessionLocal
 
 
-def init_db(target_engine: Optional[Engine] = None) -> bool:
+async def get_db() -> AsyncGenerator[Optional[AsyncSession], None]:
     """
-    Create database tables defined in Base.metadata.
-    Returns True if initialization ran, False if no database is configured.
-    """
-    engine = target_engine or get_engine()
-    if engine is None:
-        return False
-    Base.metadata.create_all(bind=engine)
-    return True
-
-
-def get_db() -> Generator[Optional[Session], None, None]:
-    """
-    FastAPI dependency yielding a SQLAlchemy Session when the database is configured,
+    FastAPI async dependency yielding an AsyncSession when configured,
     or None when running without database configuration.
     """
     session_factory = get_session_factory()
@@ -86,17 +96,16 @@ def get_db() -> Generator[Optional[Session], None, None]:
         yield None
         return
 
-    session = session_factory()
-    try:
-        yield session
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
+    async with session_factory() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
 
 
-def check_db_connection(target_engine: Optional[Engine] = None) -> Optional[bool]:
+async def check_db_connection(target_engine: Optional[AsyncEngine] = None) -> Optional[bool]:
     """
     Verify database connectivity with a lightweight SELECT 1 query.
     Returns None if not configured, True if reachable, False on failure.
@@ -105,18 +114,18 @@ def check_db_connection(target_engine: Optional[Engine] = None) -> Optional[bool
     if engine is None:
         return None
     try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
         return True
     except Exception:
         return False
 
 
-def reset_db_state() -> None:
-    """Dispose cached engine and reset module-level session factory (primarily for tests)."""
+async def reset_db_state() -> None:
+    """Dispose cached async engine and reset module-level session factory."""
     global _engine, _SessionLocal, _configured_url
     if _engine is not None:
-        _engine.dispose()
+        await _engine.dispose()
     _engine = None
     _SessionLocal = None
     _configured_url = None

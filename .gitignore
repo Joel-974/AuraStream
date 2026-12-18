@@ -33,7 +33,6 @@ venv.bak/
 # Data and Models
 data/raw/
 data/processed/
-data/media/
 models/*.pkl
 models/*.joblib
 models/*.pt
@@ -54,3 +53,17 @@ Thumbs.db
 # Environment & Secrets
 .env
 *.env
+
+# Runtime downloaded media & generated call audio
+media/audio/
+media/images/*
+!media/images/sample_flood_car.jpg
+media/video/
+data/calls/*.wav
+data/calls/*_16k.wav
+
+# Local vendored packages & logs
+.pkgs/
+*.log
+install_log.txt
+phase0_output.txt

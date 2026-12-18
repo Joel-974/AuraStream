@@ -55,6 +55,11 @@ ALLOWED_MEDIA_SPECS: Dict[str, Dict[str, Set[str]]] = {
 }
 
 _SAFE_SEGMENT_RE = re.compile(r"[^A-Za-z0-9._-]")
+_MEDIA_SUBDIRS: Dict[str, str] = {
+    "image": "images",
+    "audio": "audio",
+    "video": "video",
+}
 
 
 @dataclass(frozen=True)
@@ -274,7 +279,8 @@ class LocalMediaStorage:
         storage_root = self.settings.storage_root.resolve()
         stored_name = f"{uuid.uuid4().hex}{ext}"
 
-        rel_path = Path(safe_report_id) / media_type / stored_name
+        subdir = _MEDIA_SUBDIRS.get(media_type, media_type)
+        rel_path = Path(subdir) / safe_report_id / stored_name
         abs_path = (storage_root / rel_path).resolve()
 
         if not abs_path.is_relative_to(storage_root):

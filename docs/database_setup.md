@@ -1,101 +1,44 @@
-# AuraStream: PostgreSQL Persistence & Decision Repository Setup (Windows)
+# AuraStream: Async PostgreSQL Persistence & Alembic Setup
 
 ## 1. Architecture Overview
 
-The `database/` module adds optional, dependency-injected PostgreSQL persistence to AuraStream while keeping `DecisionEngine` and `process_report` pure and unchanged:
+The `database/` module integrates async PostgreSQL persistence (`AsyncSession`, UUID primary/foreign keys, PostGIS `raw_reports` and `incidents`) with `AsyncDecisionRepository`, `IncidentManager`, and `ReportMedia` (`report_media` table):
 
-- `database/config.py`: Reads connection settings from environment variables (`DATABASE_URL` or `AURASTREAM_DB_*`). No credentials are hardcoded.
-- `database/models.py`: SQLAlchemy 2.0 ORM models for `disaster_reports`, `classification_results`, and `decisions`.
-- `database/session.py`: Engine, session factory, `init_db()`, `check_db_connection()`, and FastAPI `get_db` dependency.
-- `database/repository.py`: `DecisionRepository` for saving and querying reports, classifications, and triage decisions.
-- `classification/ingestion_adapter.py`: Injects `DecisionRepository` into `/api/v1/classify-report` and `/api/v1/batch-classify` via `Depends(get_decision_repository)`. When no database is configured, endpoints still execute normally without persistence.
-
----
-
-## 2. Database Schema
-
-1. **`disaster_reports`** (`DisasterReport`)
-   - `id` (PK), `report_id` (unique string), `text`, `report_timestamp`, `latitude`, `longitude`, `address`, `modalities_available` (`JSONB`), `metadata` (`JSONB`), `created_at`
-2. **`classification_results`** (`ClassificationResultRecord`)
-   - `id` (PK), `report_id` (FK -> `disaster_reports.id`), `status`, `predicted_label`, `confidence`, `class_probabilities` (`JSONB`), `model_version`, `created_at`
-3. **`decisions`** (`DecisionRecord`)
-   - `id` (PK), `report_id` (FK -> `disaster_reports.id`), `classification_id` (unique FK -> `classification_results.id`), `suggested_priority`, `human_review_required`, `reason_codes` (`JSONB`), `explanation`, `decided_at`
+- `ingestion/db.py`: Canonical async SQLAlchemy 2 engine, `async_sessionmaker`, `get_session()`, `build_database_url()`, and shared `Base`.
+- `ingestion/models.py`: Core UUID/PostGIS ORM models (`raw_reports`, `incidents`, `classification_results`, `decisions`, `events_outbox`, `extracted_details`, `emergency_resources`, `dispatch_routes`).
+- `database/config.py`: Reads connection and repo-relative media storage settings from environment variables (`DATABASE_URL` or `AURASTREAM_DB_*`, `AURASTREAM_MEDIA_ROOT=media`).
+- `database/models.py`: Re-exports core models and defines `ReportMedia` (`report_media`) with UUID primary/foreign keys referencing `raw_reports.id`.
+- `database/session.py`: Async engine/session helpers (`create_db_engine`, `get_engine`, `get_session_factory`, `get_db`, `check_db_connection`, `reset_db_state`). Schema creation is handled solely by Alembic (`migrations/`), never `Base.metadata.create_all()`.
+- `database/async_repository.py`: `AsyncDecisionRepository` for saving and querying classifications, decisions, and `report_media` attachments.
+- `database/media_storage.py`: `LocalMediaStorage` storing validated images/audio/video under repo-relative `media/images`, `media/audio`, and `media/video`.
+- `classification/ingestion_adapter.py`: Injects `AsyncDecisionRepository` into `/api/v1/classify-report`, `/api/v1/batch-classify`, and `/api/v1/reports/{report_id}/media`.
 
 ---
 
-## 3. Windows Setup Instructions
+## 2. Database Schema & Migrations
 
-### Step 1: Create and Activate a Virtual Environment
+Schema is managed by Alembic (`alembic.ini`, `migrations/versions/0001`–`0005`):
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
+1. `0001_initial.py`: `raw_reports`, `events_outbox`, `extracted_details`
+2. `0002_multichannel_groundwork.py`: `collector_state`, multi-channel metadata columns
+3. `0003_geospatial_routing.py`: PostGIS `incidents`, `emergency_resources`, `dispatch_routes`
+4. `0004_unified_persistence_and_fusion.py`: `incident_code`, `merged_into`, `classification_results`, `decisions`
+5. `0005_report_media.py`: `report_media` table with UUID PK and FK to `raw_reports.id`
 
-### Step 2: Install and Start PostgreSQL on Windows
-
-1. Install PostgreSQL for Windows (e.g., PostgreSQL 16+ via the official installer) and verify the PostgreSQL Windows service is running (`services.msc` -> `postgresql-x64-...`).
-2. Open **SQL Shell (`psql`)** or PowerShell with `psql` on your `PATH`, connect as `postgres`, and create the AuraStream role and database:
-
-```sql
-CREATE USER aurastream_user WITH PASSWORD 'your_strong_password';
-CREATE DATABASE aurastream OWNER aurastream_user;
-GRANT ALL PRIVILEGES ON DATABASE aurastream TO aurastream_user;
-```
-
-### Step 3: Configure Environment Variables
-
-Copy `.env.example` to `.env` (already ignored by `.gitignore`) or export variables in PowerShell before starting the server:
+Run migrations:
 
 ```powershell
-$env:DATABASE_URL = "postgresql+psycopg://aurastream_user:your_strong_password@localhost:5432/aurastream"
+python -m alembic history
+python -m alembic heads
+python -m alembic upgrade head
 ```
-
-Alternatively, set the individual variables:
-
-```powershell
-$env:AURASTREAM_DB_HOST = "localhost"
-$env:AURASTREAM_DB_PORT = "5432"
-$env:AURASTREAM_DB_NAME = "aurastream"
-$env:AURASTREAM_DB_USER = "aurastream_user"
-$env:AURASTREAM_DB_PASSWORD = "your_strong_password"
-```
-
-### Step 4: Initialize Tables and Start FastAPI
-
-When running via `main.py`, the FastAPI `lifespan` hook automatically runs `init_db()` on startup if database environment variables are set. You can also initialize tables manually:
-
-```powershell
-python -c "from database.session import init_db; print('Initialized:', init_db())"
-uvicorn main:app --reload
-```
-
-Check `GET http://127.0.0.1:8000/api/v1/health` and confirm `"database_status": "connected"`.
 
 ---
 
-## 4. Running Tests
+## 3. Running Offline Tests
 
-### Offline Tests (No PostgreSQL Required)
-
-`tests/test_database.py` uses an in-memory SQLite SQLAlchemy session and FastAPI `dependency_overrides` by default, and `tests/test_api_integration.py` overrides `get_decision_repository` to `None`:
+Unit tests use mocked async sessions / dependency overrides and do not require a running PostgreSQL server:
 
 ```powershell
 python -m pytest -v
-```
-
-To run only the database test suite:
-
-```powershell
-python -m pytest tests/test_database.py -v
-```
-
-### Optional Live PostgreSQL Integration Test
-
-To also run `test_live_postgres_integration` against your local PostgreSQL instance:
-
-```powershell
-$env:AURASTREAM_TEST_DATABASE_URL = "postgresql+psycopg://aurastream_user:your_strong_password@localhost:5432/aurastream"
-python -m pytest tests/test_database.py -v
 ```

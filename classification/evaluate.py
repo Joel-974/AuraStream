@@ -1,12 +1,12 @@
-
 """
 Evaluation Script for AuraStream Classification Models.
 
-Computes classification metrics and ROC-AUC using held-out test probabilities.
+Computes classification metrics and ROC-AUC using held-out test probabilities
+via DisasterClassifier.
 """
 
-import sys
 import json
+import sys
 from pathlib import Path
 from statistics import mean
 
@@ -15,12 +15,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from classification.config import MODELS_DIR
 from classification.dataset import get_dataset_splits
-from classification.baseline_model import PureNaiveBayesClassifier
 from classification.metrics import compute_classification_metrics
-
-
-MODELS_DIR = PROJECT_ROOT / "models"
+from classification.predict import DisasterClassifier
 
 
 def calculate_binary_auc(
@@ -29,7 +27,6 @@ def calculate_binary_auc(
     positive_class,
 ):
     """Calculate ROC-AUC using the rank-sum method, including tied scores."""
-
     if len(y_true) != len(y_scores):
         raise ValueError("y_true and y_scores must have the same length.")
 
@@ -38,10 +35,7 @@ def calculate_binary_auc(
         for label, score in zip(y_true, y_scores)
     ]
 
-    positive_count = sum(
-        is_positive for _, is_positive in positives
-    )
-
+    positive_count = sum(is_positive for _, is_positive in positives)
     negative_count = len(positives) - positive_count
 
     if positive_count == 0 or negative_count == 0:
@@ -78,35 +72,27 @@ def calculate_binary_auc(
 
 def evaluate_model(task: str = "humanitarian") -> dict:
     """Evaluate a trained model on the held-out test split."""
-
     if task not in {"humanitarian", "informative"}:
         raise ValueError(
             "Unsupported task. Expected 'humanitarian' or 'informative'."
         )
 
     model_path = MODELS_DIR / f"baseline_{task}.json"
+    classifier = DisasterClassifier(task=task, model_path=model_path)
 
-    if not model_path.exists():
+    if not classifier.is_available:
         raise FileNotFoundError(
             f"Model not found at {model_path}. Run train_baseline.py first."
         )
-
-    model = PureNaiveBayesClassifier.load(model_path)
 
     _, _, test_records = get_dataset_splits(task=task)
 
     X_test = [record["text"] for record in test_records]
     y_test = [record["label"] for record in test_records]
 
-    predictions = [
-        model.predict_single(text)[0]
-        for text in X_test
-    ]
-
-    probabilities = [
-        model.predict_proba_single(text)
-        for text in X_test
-    ]
+    results = [classifier.predict(text) for text in X_test]
+    predictions = [res.predicted_label or "unknown" for res in results]
+    probabilities = [res.class_probabilities for res in results]
 
     metrics = compute_classification_metrics(
         y_test,
@@ -114,7 +100,6 @@ def evaluate_model(task: str = "humanitarian") -> dict:
     )
 
     classes = metrics["classes"]
-
     per_class_auc = {}
 
     for class_name in classes:
@@ -132,7 +117,6 @@ def evaluate_model(task: str = "humanitarian") -> dict:
     if task == "informative":
         auc = per_class_auc.get("informative")
         auc_method = "binary ROC-AUC (positive class: informative)"
-
     else:
         valid_auc_values = [
             value

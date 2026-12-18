@@ -1,3 +1,5 @@
+"""Pure spatiotemporal and text-similarity utilities for incident fusion."""
+from __future__ import annotations
 
 import math
 from datetime import datetime, timezone
@@ -23,7 +25,6 @@ def calculate_distance_km(
 
     Returns distance in kilometres.
     """
-
     earth_radius_km = 6371.0
 
     lat1 = math.radians(latitude1)
@@ -34,15 +35,14 @@ def calculate_distance_km(
 
     a = (
         math.sin(delta_lat / 2) ** 2
-        + math.cos(lat1)
-        * math.cos(lat2)
-        * math.sin(delta_lon / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin(delta_lon / 2) ** 2
     )
     a = min(1.0, max(0.0, a))
 
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
 
     return earth_radius_km * c
+
 
 def are_locations_nearby(
     latitude1: float,
@@ -55,7 +55,6 @@ def are_locations_nearby(
     Check whether two locations are within the given distance.
     Default maximum distance is 5 kilometres.
     """
-
     if max_distance_km < 0:
         raise ValueError("max_distance_km cannot be negative")
 
@@ -68,6 +67,7 @@ def are_locations_nearby(
 
     return distance <= max_distance_km
 
+
 def are_reports_close_in_time(
     timestamp1: datetime,
     timestamp2: datetime,
@@ -77,16 +77,17 @@ def are_reports_close_in_time(
     Check whether two disaster reports were submitted
     within the specified number of hours.
     """
-
     if max_time_difference_hours < 0:
         raise ValueError("max_time_difference_hours cannot be negative")
 
-    normalized_t1 = normalize_timestamp_utc(timestamp1)
-    normalized_t2 = normalize_timestamp_utc(timestamp2)
+    if timestamp1.tzinfo is None or timestamp2.tzinfo is None:
+        raise ValueError("Both timestamps must include timezone information")
 
-    time_difference = abs((normalized_t1 - normalized_t2).total_seconds())
+    time_difference = abs((timestamp1 - timestamp2).total_seconds())
 
     return time_difference <= max_time_difference_hours * 3600
+
+
 def are_reports_spatiotemporally_related(
     latitude1: float,
     longitude1: float,
@@ -100,27 +101,24 @@ def are_reports_spatiotemporally_related(
     """
     Check whether two reports are close in both location and time.
     """
-
-    return (
-        are_locations_nearby(
-            latitude1,
-            longitude1,
-            latitude2,
-            longitude2,
-            max_distance_km,
-        )
-        and are_reports_close_in_time(
-            timestamp1,
-            timestamp2,
-            max_time_difference_hours,
-        )
+    return are_locations_nearby(
+        latitude1,
+        longitude1,
+        latitude2,
+        longitude2,
+        max_distance_km,
+    ) and are_reports_close_in_time(
+        timestamp1,
+        timestamp2,
+        max_time_difference_hours,
     )
+
+
 def calculate_text_similarity(text1: str, text2: str) -> float:
     """
     Calculate text similarity between two disaster reports.
     Returns a score between 0.0 and 1.0.
     """
-
     if not isinstance(text1, str) or not isinstance(text2, str):
         raise TypeError("Both report texts must be strings")
 
@@ -134,4 +132,4 @@ def calculate_text_similarity(text1: str, text2: str) -> float:
         None,
         normalized_text1,
         normalized_text2,
-    ).ratio()    
+    ).ratio()

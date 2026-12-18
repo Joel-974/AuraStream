@@ -1,7 +1,6 @@
-"""
-PostgreSQL persistence module for AuraStream.
-"""
+"""Unified async PostgreSQL persistence package for AuraStream."""
 
+from database.async_repository import AsyncDecisionRepository
 from database.config import (
     DatabaseSettings,
     MediaStorageSettings,
@@ -13,29 +12,29 @@ from database.models import (
     Base,
     ClassificationResultRecord,
     DecisionRecord,
-    DisasterReport,
+    Incident,
+    RawReport,
     ReportMedia,
 )
-from database.repository import DecisionRepository
 from database.session import (
     check_db_connection,
     create_db_engine,
     get_db,
     get_engine,
     get_session_factory,
-    init_db,
     reset_db_state,
 )
 
 __all__ = [
+    "AsyncDecisionRepository",
     "Base",
     "ClassificationResultRecord",
     "DatabaseSettings",
     "DecisionRecord",
-    "DecisionRepository",
-    "DisasterReport",
+    "Incident",
     "LocalMediaStorage",
     "MediaStorageSettings",
+    "RawReport",
     "ReportMedia",
     "check_db_connection",
     "create_db_engine",
@@ -44,6 +43,5 @@ __all__ = [
     "get_engine",
     "get_media_storage_settings",
     "get_session_factory",
-    "init_db",
     "reset_db_state",
 ]

@@ -1,225 +1,279 @@
+"""
+Async SQLAlchemy repository for disaster incidents (`incidents`) and
+linked `raw_reports` / `decisions` using UUID primary/foreign keys.
+"""
+from __future__ import annotations
 
-from sqlalchemy import select, text
-from sqlalchemy.orm import Session
+import uuid
+from datetime import datetime, timezone
+from typing import Optional
 
-from database.models import Incident, DisasterReport
+from sqlalchemy import select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ingestion.models import DecisionRecord, Incident, RawReport
+from shared.schemas import IncidentStatus, IncidentType
 
 
-class IncidentRepository:
-    """Handle database operations for disaster incidents."""
+def _parse_uuid(value: uuid.UUID | str) -> Optional[uuid.UUID]:
+    if isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(str(value).strip())
+    except (ValueError, AttributeError):
+        return None
+
+
+class AsyncIncidentRepository:
+    """Async database operations for PostGIS/UUID disaster incidents."""
 
     LOCK_KEY = 724190001
+    ACTIVE_STATUSES = (IncidentStatus.open.value, IncidentStatus.dispatched.value)
 
-    def _acquire_incident_lock(self, session: Session) -> None:
+    async def _acquire_incident_lock(self, session: AsyncSession) -> None:
         """Serialize incident mutations on PostgreSQL."""
-        if session.get_bind().dialect.name == "postgresql":
-            session.execute(
+        bind = getattr(session, "bind", None)
+        if bind is None and hasattr(session, "get_bind"):
+            try:
+                bind = session.get_bind()
+            except Exception:
+                bind = None
+        if bind is not None and getattr(getattr(bind, "dialect", None), "name", None) == "postgresql":
+            await session.execute(
                 text("SELECT pg_advisory_xact_lock(:lock_key)"),
                 {"lock_key": self.LOCK_KEY},
             )
 
-    def _would_create_merge_cycle(
+    async def _would_create_merge_cycle(
         self,
-        session: Session,
+        session: AsyncSession,
         primary: Incident,
         secondary: Incident,
     ) -> bool:
-        """Check whether merging secondary into primary creates a cycle.
-
-        Follow the existing merged_into chain from the primary incident.
-        A cycle exists if that chain reaches the secondary incident or
-        revisits an incident already encountered.
-        """
+        """Check whether merging secondary into primary creates a merge cycle."""
         current_id = primary.merged_into
         visited = {primary.id}
 
         while current_id is not None:
-            if current_id == secondary.id:
+            if current_id == secondary.id or current_id in visited:
                 return True
-
-            if current_id in visited:
-                return True
-
             visited.add(current_id)
 
-            current = session.get(Incident, current_id)
-
+            current = await session.get(Incident, current_id)
             if current is None:
-                # Treat an invalid merge chain as unsafe.
                 return True
-
             current_id = current.merged_into
 
         return False
 
-    def create_incident(
+    async def get_report(
         self,
-        session,
-        incident_id,
-        *,
-        commit=True,
-    ):
-        try:
-            self._acquire_incident_lock(session)
-
-            incident = Incident(
-                incident_id=incident_id,
-                status="active",
+        session: AsyncSession,
+        report_identifier: uuid.UUID | str,
+    ) -> Optional[RawReport]:
+        """Lookup a RawReport by UUID primary key or external source_msg_id."""
+        report_uuid = _parse_uuid(report_identifier)
+        if report_uuid is not None:
+            stmt = select(RawReport).where(RawReport.id == report_uuid)
+        else:
+            stmt = (
+                select(RawReport)
+                .where(RawReport.source_msg_id == str(report_identifier))
+                .order_by(RawReport.received_at.desc())
+                .limit(1)
             )
+        return (await session.execute(stmt)).scalar_one_or_none()
 
+    async def create_incident(
+        self,
+        session: AsyncSession,
+        incident_code: str,
+        *,
+        incident_type: str = IncidentType.other.value,
+        centroid_lat: float = 0.0,
+        centroid_lon: float = 0.0,
+        location_text: Optional[str] = None,
+        district: Optional[str] = None,
+        severity_score: float = 0.0,
+        commit: bool = True,
+    ) -> Incident:
+        """Create a new UUID-keyed Incident row."""
+        try:
+            await self._acquire_incident_lock(session)
+            now = datetime.now(timezone.utc)
+            incident = Incident(
+                id=uuid.uuid4(),
+                incident_code=incident_code,
+                incident_type=incident_type,
+                status=IncidentStatus.open.value,
+                severity_score=severity_score,
+                district=district,
+                location_text=location_text,
+                centroid_lat=centroid_lat,
+                centroid_lon=centroid_lon,
+                report_count=0,
+                people_affected_est=0,
+                first_seen_at=now,
+                last_updated_at=now,
+            )
             session.add(incident)
-            session.flush()
+            await session.flush()
 
             if commit:
-                session.commit()
-                session.refresh(incident)
+                await session.commit()
+                await session.refresh(incident)
 
             return incident
-
         except Exception:
             if commit:
-                session.rollback()
+                await session.rollback()
             raise
 
-    def get_incident(self, session, incident_id):
-        statement = select(Incident).where(
-            Incident.incident_id == incident_id
-        )
-        return session.scalars(statement).first()
-
-    def assign_report(
+    async def get_incident(
         self,
-        session,
-        report_id,
-        incident_id,
+        session: AsyncSession,
+        incident_identifier: uuid.UUID | str,
+    ) -> Optional[Incident]:
+        """Lookup an Incident by UUID primary key or incident_code (e.g. 'INC-0001')."""
+        inc_uuid = _parse_uuid(incident_identifier)
+        if inc_uuid is not None:
+            stmt = select(Incident).where(Incident.id == inc_uuid)
+        else:
+            stmt = select(Incident).where(Incident.incident_code == str(incident_identifier))
+        return (await session.execute(stmt)).scalar_one_or_none()
+
+    async def assign_report(
+        self,
+        session: AsyncSession,
+        report_identifier: uuid.UUID | str,
+        incident_identifier: uuid.UUID | str,
         *,
-        commit=True,
-    ):
+        commit: bool = True,
+    ) -> bool:
+        """Assign an existing RawReport to an open/dispatched Incident."""
         try:
-            self._acquire_incident_lock(session)
-
-            report = session.scalars(
-                select(DisasterReport).where(
-                    DisasterReport.report_id == report_id
-                )
-            ).first()
-
-            incident = self.get_incident(session, incident_id)
+            await self._acquire_incident_lock(session)
+            report = await self.get_report(session, report_identifier)
+            incident = await self.get_incident(session, incident_identifier)
 
             if (
                 report is None
                 or incident is None
-                or incident.status != "active"
+                or incident.status not in self.ACTIVE_STATUSES
                 or incident.merged_into is not None
             ):
                 return False
 
-            # Prevent silently moving a report between incidents.
-            if (
-                report.incident_id is not None
-                and report.incident_id != incident.id
-            ):
+            # Prevent silently moving a report between different incidents.
+            if report.incident_id is not None and report.incident_id != incident.id:
                 return False
 
-            report.incident_id = incident.id
-            session.flush()
+            if report.incident_id != incident.id:
+                report.incident_id = incident.id
+                incident.report_count = int(incident.report_count or 0) + 1
+                incident.last_updated_at = datetime.now(timezone.utc)
+            await session.flush()
 
             if commit:
-                session.commit()
+                await session.commit()
 
             return True
-
         except Exception:
             if commit:
-                session.rollback()
+                await session.rollback()
             raise
 
-    def get_incident_reports(self, session, incident_id):
-        incident = self.get_incident(session, incident_id)
-
+    async def get_incident_reports(
+        self,
+        session: AsyncSession,
+        incident_identifier: uuid.UUID | str,
+    ) -> list[RawReport]:
+        """Return all RawReport records assigned to an Incident."""
+        incident = await self.get_incident(session, incident_identifier)
         if incident is None:
             return []
 
-        statement = select(DisasterReport).where(
-            DisasterReport.incident_id == incident.id
-        )
+        stmt = select(RawReport).where(RawReport.incident_id == incident.id)
+        return list((await session.execute(stmt)).scalars().all())
 
-        return list(session.scalars(statement).all())
-
-    def merge_incidents(
+    async def merge_incidents(
         self,
-        session,
-        primary_incident_id,
-        secondary_incident_id,
+        session: AsyncSession,
+        primary_identifier: uuid.UUID | str,
+        secondary_identifier: uuid.UUID | str,
         *,
-        commit=True,
-    ):
-        if primary_incident_id == secondary_incident_id:
+        commit: bool = True,
+    ) -> bool:
+        """Merge a secondary Incident into a primary Incident safely."""
+        if str(primary_identifier) == str(secondary_identifier):
             return False
 
         try:
-            self._acquire_incident_lock(session)
+            await self._acquire_incident_lock(session)
 
-            incident_ids = sorted(
-                [primary_incident_id, secondary_incident_id]
-            )
+            primary = await self.get_incident(session, primary_identifier)
+            secondary = await self.get_incident(session, secondary_identifier)
+            if primary is None or secondary is None or primary.id == secondary.id:
+                return False
 
-            statement = (
+            # Lock both incidents in deterministic UUID order where supported.
+            ordered_ids = sorted([primary.id, secondary.id])
+            lock_stmt = (
                 select(Incident)
-                .where(Incident.incident_id.in_(incident_ids))
+                .where(Incident.id.in_(ordered_ids))
                 .order_by(Incident.id)
                 .with_for_update()
             )
+            locked = list((await session.execute(lock_stmt)).scalars().all())
+            locked_map = {inc.id: inc for inc in locked}
+            primary = locked_map.get(primary.id, primary)
+            secondary = locked_map.get(secondary.id, secondary)
 
-            incidents = session.scalars(statement).all()
-
-            incident_map = {
-                incident.incident_id: incident
-                for incident in incidents
-            }
-
-            primary = incident_map.get(primary_incident_id)
-            secondary = incident_map.get(secondary_incident_id)
-
-            if primary is None or secondary is None:
-                return False
-
-            # Check the merge chain before changing either incident.
-            if self._would_create_merge_cycle(
-                session,
-                primary,
-                secondary,
-            ):
+            if await self._would_create_merge_cycle(session, primary, secondary):
                 return False
 
             if (
-                primary.status != "active"
+                primary.status not in self.ACTIVE_STATUSES
                 or primary.merged_into is not None
-                or secondary.status != "active"
+                or secondary.status not in self.ACTIVE_STATUSES
                 or secondary.merged_into is not None
             ):
                 return False
 
-            secondary_reports = session.scalars(
-                select(DisasterReport).where(
-                    DisasterReport.incident_id == secondary.id
+            secondary_reports = list(
+                (
+                    await session.execute(
+                        select(RawReport).where(RawReport.incident_id == secondary.id)
+                    )
                 )
-            ).all()
+                .scalars()
+                .all()
+            )
+            for rep in secondary_reports:
+                rep.incident_id = primary.id
 
-            for report in secondary_reports:
-                report.incident_id = primary.id
+            await session.execute(
+                update(DecisionRecord)
+                .where(DecisionRecord.incident_id == secondary.id)
+                .values(incident_id=primary.id)
+            )
 
-            secondary.status = "merged"
+            primary.report_count = int(primary.report_count or 0) + len(secondary_reports)
+            primary.last_updated_at = datetime.now(timezone.utc)
+            secondary.status = IncidentStatus.merged.value
             secondary.merged_into = primary.id
+            secondary.last_updated_at = datetime.now(timezone.utc)
 
-            session.flush()
+            await session.flush()
 
             if commit:
-                session.commit()
+                await session.commit()
 
             return True
-
         except Exception:
             if commit:
-                session.rollback()
+                await session.rollback()
             raise
+
+
+IncidentRepository = AsyncIncidentRepository

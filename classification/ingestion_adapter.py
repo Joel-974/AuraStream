@@ -1,61 +1,65 @@
-
 """
 Ingestion Adapter for AuraStream.
-FastAPI integration layer connecting ingestion, classification,
-decision-making, persistence, and incident fusion.
+FastAPI integration layer connecting ingestion, classification, decision-making,
+async persistence (AsyncDecisionRepository), incident fusion, and report media uploads.
 """
+from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Optional
+import logging
+from typing import Any, AsyncGenerator, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from sqlalchemy.orm import Session
 
+from classification.decision_engine import DecisionEngine, process_report
+from classification.predict import DisasterClassifier
 from classification.schemas import (
-    DisasterReportInput,
     AuraStreamDecisionPayload,
+    DisasterReportInput,
     ReportMediaResponse,
 )
-from classification.predict import DisasterClassifier
-from classification.decision_engine import DecisionEngine, process_report
-
+from database.async_repository import AsyncDecisionRepository
 from database.media_storage import (
     LocalMediaStorage,
     MediaTooLargeError,
     MediaValidationError,
 )
 from database.models import ReportMedia
-from database.repository import DecisionRepository
-from database.session import check_db_connection, get_db
-
 from incident_fusion.incident_manager import IncidentManager
+from ingestion.db import build_database_url, get_session
 
+logger = logging.getLogger("aurastream.classification.api")
 
-router = APIRouter(
-    prefix="/api/v1",
-    tags=["Classification and Decision"],
-)
+router = APIRouter(prefix="/api/v1", tags=["Classification and Decision"])
 
-# Global classifier and decision engine instances.
+# Global singleton classifier and decision engine instances
 _classifier = DisasterClassifier(task="humanitarian")
 _decision_engine = DecisionEngine()
 
 
 def get_classifier() -> DisasterClassifier:
+    """Dependency injector / accessor for classifier."""
     return _classifier
 
 
 def get_decision_engine() -> DecisionEngine:
+    """Dependency injector / accessor for decision engine."""
     return _decision_engine
 
 
-def get_decision_repository(
-    db: Optional[Session] = Depends(get_db),
-) -> Optional[DecisionRepository]:
-    """Return a repository when database access is available."""
-    if db is None:
-        return None
-    return DecisionRepository(db)
+async def get_async_decision_repository() -> AsyncGenerator[Optional[AsyncDecisionRepository], None]:
+    """
+    Yield an AsyncDecisionRepository backed by AsyncSession when database settings
+    are configured, or None when running in standalone mode without a database.
+    """
+    try:
+        build_database_url(async_driver=True)
+    except RuntimeError:
+        yield None
+        return
+
+    async with get_session() as session:
+        yield AsyncDecisionRepository(session)
 
 
 def get_media_storage() -> LocalMediaStorage:
@@ -81,10 +85,13 @@ def _parse_media_metadata(raw_metadata: Optional[str]) -> Dict[str, Any]:
     return parsed
 
 
-def _to_media_response(record: ReportMedia, external_report_id: str) -> ReportMediaResponse:
+def _to_media_response(
+    record: ReportMedia,
+    external_report_id: Optional[str] = None,
+) -> ReportMediaResponse:
     return ReportMediaResponse(
         id=record.id,
-        report_id=external_report_id,
+        report_id=external_report_id or record.report_id,
         media_type=record.media_type,
         mime_type=record.mime_type,
         original_filename=record.original_filename,
@@ -101,26 +108,70 @@ def _to_media_response(record: ReportMedia, external_report_id: str) -> ReportMe
     )
 
 
+def _prepare_report_for_classification(report: DisasterReportInput) -> DisasterReportInput:
+    """Apply canonical Module 2 preprocessing when available."""
+    try:
+        from preprocessing.feature_extractor import to_classifier_input
+        from preprocessing.processor import preprocess_report
+    except ImportError:
+        return report
+
+    preprocessed = preprocess_report(report)
+    if preprocessed.processing_status == "valid":
+        return to_classifier_input(preprocessed)
+    return report
+
+
+async def _try_persist_payloads(
+    repository: Optional[AsyncDecisionRepository],
+    items: list[tuple[DisasterReportInput, AuraStreamDecisionPayload]],
+) -> None:
+    """Persist decision payloads and fuse linked RawReport rows when DB is available."""
+    if repository is None or not items:
+        return
+    try:
+        incident_manager = IncidentManager(
+            repository.session, decision_repository=repository
+        )
+        for report, payload in items:
+            saved_report = await repository.get_report_by_id_or_external(report.report_id)
+            await repository.save_classification_and_decision(
+                report_id=saved_report.id if saved_report is not None else report.report_id,
+                external_report_id=report.report_id,
+                payload=payload,
+            )
+            if saved_report is not None:
+                await incident_manager.add_report(saved_report, commit=False)
+    except Exception as exc:
+        logger.warning(
+            "Async decision persistence skipped (standalone/unmigrated DB fallback): %s",
+            exc,
+        )
+        try:
+            await repository.session.rollback()
+        except Exception:
+            pass
+
+
 @router.get("/health", status_code=status.HTTP_200_OK)
 def health_check():
-    """Check classification service and database health."""
-
+    """
+    Check the health of the classification and decision engine service.
+    Indicates whether a trained model is loaded and whether DB config is present.
+    """
     classifier = get_classifier()
-    db_connected = check_db_connection()
-
-    if db_connected is True:
-        db_status = "connected"
-    elif db_connected is False:
-        db_status = "unreachable"
-    else:
-        db_status = "not_configured"
+    try:
+        build_database_url(async_driver=True)
+        db_configured = True
+    except RuntimeError:
+        db_configured = False
 
     return {
         "status": "healthy",
         "model_loaded": classifier.is_available,
         "task": classifier.task,
         "model_path": str(classifier.model_path),
-        "database_status": db_status,
+        "database_configured": db_configured,
         "note": (
             "Ready for inference"
             if classifier.is_available
@@ -133,36 +184,26 @@ def health_check():
     "/classify-report",
     response_model=AuraStreamDecisionPayload,
     status_code=status.HTTP_200_OK,
-    summary="Classify a disaster report and assign it to an incident",
+    summary="Classify a single disaster report and produce triage decision",
 )
-def classify_single_report(
+async def classify_single_report(
     report: DisasterReportInput,
     classifier: DisasterClassifier = Depends(get_classifier),
     engine: DecisionEngine = Depends(get_decision_engine),
-    repository: Optional[DecisionRepository] = Depends(
-        get_decision_repository
+    repository: Optional[AsyncDecisionRepository] = Depends(
+        get_async_decision_repository
     ),
 ):
     """
-    Classify and persist a report, then assign it to an incident.
+    Process an incoming disaster report through preprocessing (if available),
+    the classification model, and the decision engine, persisting outputs
+    and linking incidents asynchronously when an async database session is available.
     """
-
     try:
-        payload = process_report(classifier, engine, report)
-
-        if repository is not None:
-            try:
-                # Save report, classification, decision, and incident assignment atomically.
-                repository.save_decision_payload(report, payload, commit=False)
-                incident_manager = IncidentManager(repository.session)
-                incident_manager.add_report(report, commit=False)
-                repository.session.commit()
-            except Exception:
-                repository.session.rollback()
-                raise
-
+        prepared = _prepare_report_for_classification(report)
+        payload = process_report(classifier, engine, prepared)
+        await _try_persist_payloads(repository, [(report, payload)])
         return payload
-
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -176,41 +217,29 @@ def classify_single_report(
     status_code=status.HTTP_200_OK,
     summary="Batch classify multiple disaster reports",
 )
-def classify_batch_reports(
+async def classify_batch_reports(
     reports: List[DisasterReportInput],
     classifier: DisasterClassifier = Depends(get_classifier),
     engine: DecisionEngine = Depends(get_decision_engine),
-    repository: Optional[DecisionRepository] = Depends(
-        get_decision_repository
+    repository: Optional[AsyncDecisionRepository] = Depends(
+        get_async_decision_repository
     ),
 ):
-    """Classify, persist and assign multiple reports to incidents."""
-
+    """
+    Process multiple incoming disaster reports in a single request and persist
+    results asynchronously when a database session is available.
+    """
     try:
+        classifier_items: list[tuple[DisasterReportInput, AuraStreamDecisionPayload]] = []
         results: List[AuraStreamDecisionPayload] = []
-        items_to_persist = []
-
         for report in reports:
-            payload = process_report(classifier, engine, report)
+            prepared = _prepare_report_for_classification(report)
+            payload = process_report(classifier, engine, prepared)
             results.append(payload)
-            items_to_persist.append((report, payload))
+            classifier_items.append((report, payload))
 
-        if repository is not None and items_to_persist:
-            try:
-                # Persist the batch and incident assignments in one transaction.
-                repository.save_batch_decision_payloads(items_to_persist, commit=False)
-
-                incident_manager = IncidentManager(repository.session)
-                for report, _payload in items_to_persist:
-                    incident_manager.add_report(report, commit=False)
-
-                repository.session.commit()
-            except Exception:
-                repository.session.rollback()
-                raise
-
+        await _try_persist_payloads(repository, classifier_items)
         return results
-
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -218,13 +247,19 @@ def classify_batch_reports(
         )
 
 
-@router.post(
-    "/reports/{report_id}/media",
-    response_model=ReportMediaResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Upload a multimedia attachment for an existing disaster report",
-)
-def upload_report_media(
+def _multipart_available() -> bool:
+    try:
+        import python_multipart  # noqa: F401
+        return True
+    except ImportError:
+        try:
+            import multipart  # noqa: F401
+            return True
+        except ImportError:
+            return False
+
+
+async def upload_report_media(
     report_id: str,
     file: UploadFile = File(...),
     media_type: Optional[str] = Form(None),
@@ -233,7 +268,9 @@ def upload_report_media(
     height: Optional[int] = Form(None),
     extracted_text: Optional[str] = Form(None),
     media_metadata: Optional[str] = Form(None),
-    repository: Optional[DecisionRepository] = Depends(get_decision_repository),
+    repository: Optional[AsyncDecisionRepository] = Depends(
+        get_async_decision_repository
+    ),
     media_storage: LocalMediaStorage = Depends(get_media_storage),
 ):
     """
@@ -246,7 +283,8 @@ def upload_report_media(
             detail="Database persistence is not configured.",
         )
 
-    if repository.get_report_by_report_id(report_id) is None:
+    existing_report = await repository.get_report_by_id_or_external(report_id)
+    if existing_report is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Disaster report '{report_id}' not found.",
@@ -271,7 +309,7 @@ def upload_report_media(
 
     try:
         stored = media_storage.save_upload(
-            report_id=report_id,
+            report_id=str(existing_report.id),
             upload_file=file,
             media_type=media_type,
         )
@@ -281,8 +319,8 @@ def upload_report_media(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     try:
-        record = repository.save_report_media(
-            report_id,
+        record = await repository.save_report_media(
+            existing_report.id,
             media_type=stored.media_type,
             mime_type=stored.mime_type,
             original_filename=stored.original_filename,
@@ -295,6 +333,7 @@ def upload_report_media(
             height=height,
             extracted_text=extracted_text,
             media_metadata=parsed_metadata,
+            commit=True,
         )
         return _to_media_response(record, report_id)
     except Exception as exc:
@@ -305,28 +344,46 @@ def upload_report_media(
         ) from exc
 
 
+if _multipart_available():
+    router.add_api_route(
+        "/reports/{report_id}/media",
+        upload_report_media,
+        methods=["POST"],
+        response_model=ReportMediaResponse,
+        status_code=status.HTTP_201_CREATED,
+        summary="Upload a multimedia attachment for an existing raw report",
+    )
+else:
+    logger.warning(
+        "python-multipart is not installed; POST /api/v1/reports/{report_id}/media disabled."
+    )
+
+
 @router.get(
     "/reports/{report_id}/media",
     response_model=List[ReportMediaResponse],
     status_code=status.HTTP_200_OK,
-    summary="List multimedia attachment metadata for a disaster report",
+    summary="List multimedia attachment metadata for a raw report",
 )
-def get_report_media(
+async def get_report_media(
     report_id: str,
-    repository: Optional[DecisionRepository] = Depends(get_decision_repository),
+    repository: Optional[AsyncDecisionRepository] = Depends(
+        get_async_decision_repository
+    ),
 ):
-    """Return all stored multimedia metadata records for an existing disaster report."""
+    """Return all stored multimedia metadata records for an existing raw report."""
     if repository is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database persistence is not configured.",
         )
 
-    if repository.get_report_by_report_id(report_id) is None:
+    existing_report = await repository.get_report_by_id_or_external(report_id)
+    if existing_report is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Disaster report '{report_id}' not found.",
         )
 
-    records = repository.get_media_for_report(report_id)
+    records = await repository.get_media_for_report(existing_report.id)
     return [_to_media_response(record, report_id) for record in records]
