@@ -45,9 +45,11 @@ All three candidate architectures were trained on the same speaker-independent s
 | **Log-Mel CNN (Selected)** | 3×Conv2d (`16→32→64`), `dropout=0.35`, `best_epoch=30/45` | **0.8125** | **0.7959** | **0.5417** | **0.5330** | 1.8369 |
 
 - **Selection Rationale:** `logmel_cnn` achieved the highest validation macro-F1 (`0.7959` vs `0.5873` SVM and `0.5193` RF) and also generalized best on the held-out natural test set (`0.5330` macro-F1, `0.5417` accuracy).
-- **6-Fold Speaker-Grouped CV (Natural-Only Eval):**
-  - `mfcc_svm`: mean accuracy `0.4722 ± 0.0894`, mean macro-F1 `0.4540 ± 0.0849`.
-  - `mfcc_random_forest`: mean accuracy `0.4368 ± 0.0429`, mean macro-F1 `0.4025 ± 0.0480`.
+- **6-Fold Speaker-Grouped CV (Natural-Only Eval, Non-Augmented):**
+  - `logmel_cnn` (`30` epochs/fold, no fold peeking): mean accuracy `0.4838 ± 0.1395`, mean macro-F1 `0.4295 ± 0.1734` (fold F1s: `[0.5845, 0.6098, 0.1132, 0.3613, 0.3593, 0.5490]`; fold accs: `[0.6042, 0.6136, 0.2553, 0.4091, 0.3958, 0.6250]`).
+  - `mfcc_svm`: mean accuracy `0.4722 ± 0.0894`, mean macro-F1 `0.4540 ± 0.0849` (fold F1s: `[0.3999, 0.6157, 0.3612, 0.5019, 0.4484, 0.3968]`).
+  - `mfcc_random_forest`: mean accuracy `0.4368 ± 0.0429`, mean macro-F1 `0.4025 ± 0.0480` (fold F1s: `[0.4732, 0.4489, 0.3905, 0.3269, 0.4012, 0.3743]`).
+  - *Observation:* While `logmel_cnn` achieved the highest held-out test macro-F1 (`0.5330`) and highest CV mean accuracy (`0.4838`), it exhibited higher fold-to-fold variance (`std_macro_f1 = 0.1734`, dropping to `0.1132` on Fold 3) than `mfcc_svm` (`std_macro_f1 = 0.0849`), highlighting sensitivity to small speaker-pool size (`18` speakers).
 
 ### Selected Model (`logmel_cnn`) Held-Out Natural Test Metrics
 

@@ -724,6 +724,98 @@
         0.4012,
         0.3743
       ]
+    },
+    "logmel_cnn": {
+      "n_splits": 6,
+      "epochs_per_fold": 30,
+      "mean_accuracy": 0.4838,
+      "std_accuracy": 0.1395,
+      "mean_macro_f1": 0.4295,
+      "std_macro_f1": 0.1734,
+      "fold_accuracies": [
+        0.6042,
+        0.6136,
+        0.2553,
+        0.4091,
+        0.3958,
+        0.625
+      ],
+      "fold_macro_f1s": [
+        0.5845,
+        0.6098,
+        0.1132,
+        0.3613,
+        0.3593,
+        0.549
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "val_speakers": [
+            "Speaker1",
+            "Speaker18",
+            "Speaker2"
+          ],
+          "val_natural_samples": 48,
+          "accuracy": 0.6042,
+          "macro_f1": 0.5845
+        },
+        {
+          "fold": 2,
+          "val_speakers": [
+            "Speaker11",
+            "Speaker13",
+            "Speaker17"
+          ],
+          "val_natural_samples": 44,
+          "accuracy": 0.6136,
+          "macro_f1": 0.6098
+        },
+        {
+          "fold": 3,
+          "val_speakers": [
+            "Speaker10",
+            "Speaker12",
+            "Speaker3"
+          ],
+          "val_natural_samples": 47,
+          "accuracy": 0.2553,
+          "macro_f1": 0.1132
+        },
+        {
+          "fold": 4,
+          "val_speakers": [
+            "Speaker14",
+            "Speaker4",
+            "Speaker9"
+          ],
+          "val_natural_samples": 44,
+          "accuracy": 0.4091,
+          "macro_f1": 0.3613
+        },
+        {
+          "fold": 5,
+          "val_speakers": [
+            "Speaker16",
+            "Speaker6",
+            "Speaker8"
+          ],
+          "val_natural_samples": 48,
+          "accuracy": 0.3958,
+          "macro_f1": 0.3593
+        },
+        {
+          "fold": 6,
+          "val_speakers": [
+            "Speaker15",
+            "Speaker5",
+            "Speaker7"
+          ],
+          "val_natural_samples": 48,
+          "accuracy": 0.625,
+          "macro_f1": 0.549
+        }
+      ]
     }
   }
 }

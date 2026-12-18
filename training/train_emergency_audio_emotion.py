@@ -12,6 +12,7 @@ computes 6-fold speaker-grouped cross-validation on natural-only evaluation fold
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import time
@@ -433,6 +434,111 @@ def _run_speaker_group_cv(datasets: dict[str, Any], best_svm_params: dict[str, A
     return cv_results
 
 
+def _run_cnn_speaker_group_cv(
+    datasets: dict[str, Any],
+    *,
+    epochs: int = 30,
+) -> dict[str, Any]:
+    """
+    6-fold speaker-grouped CV for `logmel_cnn` across all 18 speakers
+    (excluding augmented copies; each validation fold evaluates strictly
+    on natural recordings from unseen speakers, trained for fixed `epochs`
+    with zero peeking at the held-out fold).
+    """
+    X_spec_all = np.concatenate(
+        [
+            datasets["train"]["X_spec"][~datasets["train"]["is_aug"]],
+            datasets["val"]["X_spec"],
+            datasets["test"]["X_spec"],
+        ],
+        axis=0,
+    )
+    y_all = np.concatenate(
+        [
+            datasets["train"]["y"][~datasets["train"]["is_aug"]],
+            datasets["val"]["y"],
+            datasets["test"]["y"],
+        ],
+        axis=0,
+    )
+    spk_all = np.concatenate(
+        [
+            datasets["train"]["speaker"][~datasets["train"]["is_aug"]],
+            datasets["val"]["speaker"],
+            datasets["test"]["speaker"],
+        ],
+        axis=0,
+    )
+    syn_all = np.concatenate(
+        [
+            datasets["train"]["is_syn"][~datasets["train"]["is_aug"]],
+            datasets["val"]["is_syn"],
+            datasets["test"]["is_syn"],
+        ],
+        axis=0,
+    )
+
+    gkf = GroupKFold(n_splits=6)
+    accs: list[float] = []
+    f1s: list[float] = []
+    fold_details: list[dict[str, Any]] = []
+
+    for fold_idx, (tr_idx, va_idx) in enumerate(gkf.split(X_spec_all, y_all, groups=spk_all), start=1):
+        va_nat_idx = va_idx[~syn_all[va_idx]]
+        # Verify speaker-level separation & zero synthetic samples in held-out fold
+        assert not (set(spk_all[tr_idx]) & set(spk_all[va_nat_idx]))
+        assert not np.any(syn_all[va_nat_idx])
+
+        torch.manual_seed(SEED)
+        model = EmergencyEmotionCNN(num_classes=len(EMOTION_LABELS), dropout=0.35)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
+        criterion = nn.CrossEntropyLoss()
+        loader = DataLoader(
+            TensorDataset(torch.from_numpy(X_spec_all[tr_idx]), torch.from_numpy(y_all[tr_idx])),
+            batch_size=16,
+            shuffle=True,
+        )
+
+        for _ in range(epochs):
+            model.train()
+            for bx, by in loader:
+                optimizer.zero_grad()
+                loss = criterion(model(bx), by)
+                loss.backward()
+                optimizer.step()
+
+        model.eval()
+        with torch.no_grad():
+            logits = model(torch.from_numpy(X_spec_all[va_nat_idx]))
+            preds = torch.argmax(logits, dim=1).numpy()
+
+        acc = float(accuracy_score(y_all[va_nat_idx], preds))
+        f1 = float(f1_score(y_all[va_nat_idx], preds, average="macro", zero_division=0))
+        accs.append(acc)
+        f1s.append(f1)
+        fold_details.append(
+            {
+                "fold": fold_idx,
+                "val_speakers": sorted(set(spk_all[va_nat_idx].tolist())),
+                "val_natural_samples": int(len(va_nat_idx)),
+                "accuracy": round(acc, 4),
+                "macro_f1": round(f1, 4),
+            }
+        )
+
+    return {
+        "n_splits": 6,
+        "epochs_per_fold": epochs,
+        "mean_accuracy": round(float(np.mean(accs)), 4),
+        "std_accuracy": round(float(np.std(accs)), 4),
+        "mean_macro_f1": round(float(np.mean(f1s)), 4),
+        "std_macro_f1": round(float(np.std(f1s)), 4),
+        "fold_accuracies": [round(x, 4) for x in accs],
+        "fold_macro_f1s": [round(x, 4) for x in f1s],
+        "folds": fold_details,
+    }
+
+
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     print("Loading emergency audio dataset...")
@@ -463,6 +569,9 @@ def main() -> None:
     print(f"\nSelected best model by validation macro-F1: {selected_name}")
 
     cv_results = _run_speaker_group_cv(datasets, svm_res["best_params"], rf_res["best_params"])
+    cv_results["logmel_cnn"] = _run_cnn_speaker_group_cv(
+        datasets, epochs=int(cnn_res["best_params"].get("best_epoch", 30))
+    )
     print("6-fold Speaker-Grouped CV (natural-only eval):", json.dumps(cv_results, indent=2))
 
     # Save artifacts
@@ -527,5 +636,29 @@ def main() -> None:
     print(f"Saved model and configs to {OUTPUT_DIR}")
 
 
+def run_cnn_cv_only() -> None:
+    """Compute 6-fold speaker-grouped CV for `logmel_cnn` without altering saved model weights."""
+    eval_path = OUTPUT_DIR / "evaluation_metrics.json"
+    if not eval_path.exists():
+        raise FileNotFoundError(f"Expected existing evaluation metrics at {eval_path}")
+    existing = json.loads(eval_path.read_text(encoding="utf-8"))
+    samples = load_emergency_audio_dataset(REPO_ROOT / "data" / "raw" / "emergency_calls")
+    datasets = _prepare_features(samples)
+    cnn_cv = _run_cnn_speaker_group_cv(datasets, epochs=30)
+    existing.setdefault("speaker_grouped_cv", {})["logmel_cnn"] = cnn_cv
+    eval_path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+    print("Updated speaker_grouped_cv.logmel_cnn:", json.dumps(cnn_cv, indent=2))
+
+
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Train/evaluate emergency SER models.")
+    parser.add_argument(
+        "--cnn-cv-only",
+        action="store_true",
+        help="Run 6-fold speaker-grouped CV for logmel_cnn and append to evaluation_metrics.json without retraining.",
+    )
+    args = parser.parse_args()
+    if args.cnn_cv_only:
+        run_cnn_cv_only()
+    else:
+        main()
