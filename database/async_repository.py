@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Optional, Sequence, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -17,7 +18,18 @@ from classification.schemas import (
     ClassificationResult,
     DecisionResult,
 )
-from ingestion.models import ClassificationResultRecord, DecisionRecord
+from ingestion.models import (
+    ClassificationResultRecord,
+    DecisionRecord,
+    ExtractedDetails,
+    FusionAssessmentRecord,
+    Incident,
+    OutboxEvent,
+    RawReport,
+)
+
+if TYPE_CHECKING:
+    from fusion.schemas import UnifiedIncidentAssessment
 
 _AUTHORITY_BY_CATEGORY: dict[str, str] = {
     "injured_or_dead_people": "medical_and_rescue",
@@ -241,3 +253,138 @@ class AsyncDecisionRepository:
             stmt = stmt.where(DecisionRecord.incident_id == incident_id)
 
         return list((await self.session.execute(stmt)).scalars().all())
+
+    async def upsert_fusion_assessment(
+        self,
+        *,
+        report_id: uuid.UUID,
+        assessment: "UnifiedIncidentAssessment",
+        incident_id: Optional[uuid.UUID] = None,
+        commit: bool = False,
+    ) -> None:
+        """
+        Idempotently persist or update a UnifiedIncidentAssessment keyed by `report_id`.
+        Uses PostgreSQL ON CONFLICT (report_id) DO UPDATE so retries never duplicate rows.
+        """
+        now = datetime.now(timezone.utc)
+        payload = assessment.model_dump(mode="json")
+        values = {
+            "id": assessment.assessment_id,
+            "report_id": report_id,
+            "incident_id": incident_id,
+            "is_report": bool(assessment.is_report),
+            "incident_type": assessment.incident_type.value,
+            "fusion_status": assessment.fusion_status.value,
+            "fusion_strategy": assessment.fusion_strategy,
+            "modality_agreement_ratio": assessment.modality_agreement_ratio,
+            "requires_human_review": bool(assessment.requires_human_review),
+            "conflict_detected": bool(assessment.conflict_detected),
+            "location_conflict": bool(assessment.location_conflict),
+            "assessment_payload": payload,
+            "created_at": assessment.created_at or now,
+            "updated_at": now,
+        }
+        update_set = {
+            "is_report": values["is_report"],
+            "incident_type": values["incident_type"],
+            "fusion_status": values["fusion_status"],
+            "fusion_strategy": values["fusion_strategy"],
+            "modality_agreement_ratio": values["modality_agreement_ratio"],
+            "requires_human_review": values["requires_human_review"],
+            "conflict_detected": values["conflict_detected"],
+            "location_conflict": values["location_conflict"],
+            "assessment_payload": values["assessment_payload"],
+            "updated_at": now,
+        }
+        if incident_id is not None:
+            update_set["incident_id"] = incident_id
+
+        stmt = (
+            pg_insert(FusionAssessmentRecord)
+            .values(**values)
+            .on_conflict_do_update(
+                index_elements=["report_id"],
+                set_=update_set,
+            )
+        )
+        await self.session.execute(stmt)
+        if commit:
+            await self.session.commit()
+
+    async def get_fusion_assessment_by_report(
+        self,
+        report_id: uuid.UUID,
+    ) -> Optional[FusionAssessmentRecord]:
+        """Fetch persisted fusion assessment for a single report_id."""
+        stmt = select(FusionAssessmentRecord).where(
+            FusionAssessmentRecord.report_id == report_id
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def get_fusion_assessments_by_incident(
+        self,
+        incident_id: uuid.UUID,
+    ) -> list[FusionAssessmentRecord]:
+        """
+        Fetch persisted fusion assessments linked to an incident either directly
+        (`fusion_assessments.incident_id`) or via `raw_reports.incident_id`.
+        """
+        stmt = (
+            select(FusionAssessmentRecord)
+            .join(RawReport, FusionAssessmentRecord.report_id == RawReport.id)
+            .where(
+                or_(
+                    FusionAssessmentRecord.incident_id == incident_id,
+                    RawReport.incident_id == incident_id,
+                )
+            )
+            .order_by(FusionAssessmentRecord.updated_at.desc())
+        )
+        return list((await self.session.execute(stmt)).scalars().all())
+
+    async def get_incident_record(
+        self,
+        incident_id: uuid.UUID,
+    ) -> Optional[Incident]:
+        """Fetch an Incident row by ID."""
+        stmt = select(Incident).where(Incident.id == incident_id)
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def get_report_fusion_bundle(
+        self,
+        report_id: uuid.UUID,
+    ) -> tuple[
+        Optional[RawReport],
+        list[ExtractedDetails],
+        Optional[FusionAssessmentRecord],
+        Optional[OutboxEvent],
+    ]:
+        """
+        Fetch RawReport, ExtractedDetails rows, FusionAssessmentRecord, and latest
+        OutboxEvent for a given report_id.
+        """
+        raw_row = (
+            await self.session.execute(select(RawReport).where(RawReport.id == report_id))
+        ).scalar_one_or_none()
+        if raw_row is None:
+            return None, [], None, None
+
+        extractions = list(
+            (
+                await self.session.execute(
+                    select(ExtractedDetails)
+                    .where(ExtractedDetails.report_id == report_id)
+                    .order_by(ExtractedDetails.created_at.desc())
+                )
+            ).scalars().all()
+        )
+        fusion_row = await self.get_fusion_assessment_by_report(report_id)
+        latest_outbox = (
+            await self.session.execute(
+                select(OutboxEvent)
+                .where(OutboxEvent.report_id == report_id)
+                .order_by(OutboxEvent.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        return raw_row, extractions, fusion_row, latest_outbox

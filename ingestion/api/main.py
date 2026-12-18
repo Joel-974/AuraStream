@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 load_dotenv()
 
 from classification.ingestion_adapter import router as classification_router
+from fusion.router import router as fusion_router
 from geospatial.api import router as geospatial_router, ws_manager
 from ingestion.api.routes import router
 from ingestion.api.webhooks import router as webhooks_router
@@ -58,6 +59,7 @@ app.include_router(webhooks_router)
 app.include_router(geospatial_router)
 app.include_router(preprocessing_router)
 app.include_router(classification_router)
+app.include_router(fusion_router)
 
 
 if __name__ == "__main__":

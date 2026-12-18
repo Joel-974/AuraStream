@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
+from ingestion.models import ClassificationResultRecord, DecisionRecord, ExtractedDetails as ExtractedDetailsORM
 from ingestion.worker import main as worker_main
 from ingestion.worker.audio_classify import (
     AudioClassificationResult,
@@ -27,7 +28,7 @@ from ingestion.worker.audio_classify import (
 )
 from ingestion.worker.extract import RawExtraction
 from ingestion.worker.transcribe import AudioMetadata, TranscriptSegment, TranscriptionResult
-from shared.schemas import ExtractedDetails, IncidentType, Modality
+from shared.schemas import ExtractedDetails, IncidentType, Modality, ReportExtractedEvent
 
 
 def _write_tone_wav(path: Path, *, duration_secs: float = 1.0, amplitude: float = 0.25) -> Path:
@@ -315,6 +316,7 @@ async def test_worker_audio_pipeline_end_to_end_publishes_reports_extracted(tmp_
 
     fake_session = MagicMock()
     fake_session.execute = AsyncMock()
+    fake_session.flush = AsyncMock()
     fake_session.add = MagicMock()
 
     @asynccontextmanager
@@ -375,8 +377,10 @@ async def test_worker_audio_pipeline_end_to_end_publishes_reports_extracted(tmp_
         ok = await worker_main.process_event(event)
 
     assert ok is True
-    fake_session.add.assert_called_once()
-    orm_details = fake_session.add.call_args.args[0]
+    added_objects = [c.args[0] for c in fake_session.add.call_args_list]
+    orm_details = next(o for o in added_objects if isinstance(o, ExtractedDetailsORM))
+    assert any(isinstance(o, ClassificationResultRecord) for o in added_objects)
+    assert any(isinstance(o, DecisionRecord) for o in added_objects)
     assert orm_details.report_id == report_id
     assert orm_details.incident_type == "flood"
     assert orm_details.location_text == "Aluva market"
@@ -389,9 +393,11 @@ async def test_worker_audio_pipeline_end_to_end_publishes_reports_extracted(tmp_
     assert pub_kwargs["topic"] == "reports.extracted"
     assert pub_kwargs["report_id"] == report_id
     published_payload = pub_kwargs["payload"]
-    # Validate published payload round-trips cleanly through shared ExtractedDetails
-    roundtripped = ExtractedDetails.model_validate(published_payload)
+    # Validate published payload round-trips cleanly through integrated ReportExtractedEvent
+    roundtripped = ReportExtractedEvent.model_validate(published_payload)
     assert roundtripped.incident_type == IncidentType.flood
+    assert roundtripped.location_text == "Aluva market"
+    assert roundtripped.people_affected == 4
     assert roundtripped.transcript == "Flash flood near Aluva market, 4 people trapped on terrace."
 
 
@@ -404,6 +410,7 @@ async def test_worker_respects_patched_transcribe_audio_compatibility(tmp_path: 
 
     fake_session = MagicMock()
     fake_session.execute = AsyncMock()
+    fake_session.flush = AsyncMock()
     fake_session.add = MagicMock()
 
     @asynccontextmanager
@@ -461,6 +468,7 @@ async def test_worker_text_modality_unaffected_and_invalid_raw_report_fails_fast
 
     fake_session = MagicMock()
     fake_session.execute = AsyncMock()
+    fake_session.flush = AsyncMock()
     fake_session.add = MagicMock()
 
     @asynccontextmanager
@@ -472,7 +480,7 @@ async def test_worker_text_modality_unaffected_and_invalid_raw_report_fails_fast
     fake_bus.publish = AsyncMock()
     fake_bus.nack = AsyncMock()
 
-    # 1. Text modality does not publish duplicate outbox row on reports.extracted
+    # 1. Text disaster modality publishes exactly ONE ReportExtractedEvent (no duplicate outbox row)
     text_event = {
         "id": event_id,
         "report_id": report_id,
@@ -504,6 +512,46 @@ async def test_worker_text_modality_unaffected_and_invalid_raw_report_fails_fast
         ok = await worker_main.process_event(text_event)
 
     assert ok is True
+    fake_bus.ack.assert_awaited_once()
+    fake_bus.publish.assert_awaited_once()
+    pub_kwargs = fake_bus.publish.await_args.kwargs
+    assert pub_kwargs["topic"] == "reports.extracted"
+    assert ReportExtractedEvent.model_validate(pub_kwargs["payload"]).incident_type == IncidentType.fire
+
+    # 1b. Non-report text does NOT publish to reports.extracted
+    fake_bus.ack.reset_mock()
+    fake_bus.publish.reset_mock()
+    non_report_event = {
+        "id": uuid.uuid4(),
+        "report_id": uuid.uuid4(),
+        "topic": "reports.raw",
+        "attempts": 0,
+        "payload": {
+            "id": str(uuid.uuid4()),
+            "source": "telegram",
+            "source_chat_id": "chat_txt",
+            "source_msg_id": "msg_chatter",
+            "modality": "text",
+            "text": "Heading to cafe for lunch",
+            "raw_payload": {"text": "Heading to cafe for lunch"},
+        },
+    }
+    non_report_ext = RawExtraction(
+        is_report=False,
+        incident_type=IncidentType.none,
+        location_text=None,
+        people_affected=None,
+        urgency_cues=[],
+        language="en",
+    )
+    with (
+        patch.object(worker_main, "extract_details", AsyncMock(return_value=(non_report_ext, "qwen2.5:3b", "v1"))),
+        patch.object(worker_main, "get_session", fake_get_session),
+        patch.object(worker_main, "event_bus", fake_bus),
+    ):
+        ok_non_rep = await worker_main.process_event(non_report_event)
+
+    assert ok_non_rep is True
     fake_bus.ack.assert_awaited_once()
     fake_bus.publish.assert_not_awaited()
 

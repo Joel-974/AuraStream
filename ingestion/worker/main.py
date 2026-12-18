@@ -114,18 +114,23 @@ def assess_report_multimodal(
     lon = raw_report.lon
     ts = raw_report.event_time or raw_report.received_at
 
-    if raw_report.modality == Modality.audio and audio_result is not None:
+    if audio_result is not None:
+        audio_source = (
+            raw_report.channel_meta.get("additional_audio_path")
+            if raw_report.modality != Modality.audio and isinstance(raw_report.channel_meta, dict)
+            else raw_report.media_path
+        )
         inputs.append(
             from_audio_classification(
                 report_id=report_id,
                 audio_result=audio_result,
-                source_id=raw_report.media_path,
+                source_id=audio_source,
                 lat=lat,
                 lon=lon,
                 timestamp=ts,
             )
         )
-    elif raw_report.modality == Modality.image and image_caption is not None:
+    if raw_report.modality == Modality.image and image_caption is not None:
         inputs.append(
             from_image_extraction(
                 report_id=report_id,
@@ -155,7 +160,9 @@ def assess_report_multimodal(
                     classification=triage_payload.classification,
                 )
             )
-    elif raw_report.modality == Modality.text and (raw_report.text or "").strip():
+    elif (raw_report.text or "").strip() and (
+        raw_report.modality != Modality.audio or audio_result is None
+    ):
         inputs.append(
             from_text_extraction(
                 report_id=report_id,
@@ -314,6 +321,22 @@ async def process_event(event: dict) -> bool:
             elif image_caption:
                 text_content = image_caption
 
+        # 2b. Optional additional audio path attached to a multi-modality submission
+        extra_audio_path = (
+            raw_report.channel_meta.get("additional_audio_path")
+            if isinstance(raw_report.channel_meta, dict)
+            else None
+        )
+        if raw_report.modality != Modality.audio and isinstance(extra_audio_path, str) and extra_audio_path.strip():
+            stt_result = await _transcribe_for_worker(extra_audio_path.strip())
+            audio_result = await classify_audio_report(
+                stt_result,
+                text_content=raw_report.text or "",
+                extractor=extract_details,
+            )
+            audio_transcript = audio_result.transcript
+            detected_lang = audio_result.language or detected_lang
+
         # 3. Normalize text and extract structured intelligence for non-audio modalities
         cleaned_text = clean_text(text_content) if text_content and text_content.strip() else ""
         if extracted is None and cleaned_text:
@@ -376,6 +399,21 @@ async def process_event(event: dict) -> bool:
             image_caption=image_caption,
             vlm_name=vlm_name,
         )
+        if (not extracted.is_report or extracted.incident_type == IncidentType.none) and fusion_assessment.is_report:
+            extracted = RawExtraction(
+                is_report=fusion_assessment.is_report,
+                incident_type=fusion_assessment.incident_type,
+                location_text=(
+                    fusion_assessment.location.location_text
+                    if fusion_assessment.location
+                    else extracted.location_text
+                ),
+                people_affected=fusion_assessment.people_affected,
+                urgency_cues=list(fusion_assessment.urgency_cues),
+                language=extracted.language or detected_lang,
+            )
+            if model_name == "system_rule":
+                model_name = fusion_assessment.fusion_strategy
         merged_review_required = bool(
             triage_payload.decision.human_review_required or fusion_assessment.requires_human_review
         )
@@ -413,7 +451,8 @@ async def process_event(event: dict) -> bool:
             )
             session.add(details)
 
-            await AsyncDecisionRepository(session).save_classification_and_decision(
+            repo = AsyncDecisionRepository(session)
+            await repo.save_classification_and_decision(
                 report_id=report_id,
                 external_report_id=str(report_id),
                 payload=triage_payload,
@@ -421,6 +460,11 @@ async def process_event(event: dict) -> bool:
                 assigned_authority=assigned_authority,
                 human_review_required=merged_review_required,
                 reason_codes=merged_reason_codes,
+            )
+
+            await repo.upsert_fusion_assessment(
+                report_id=report_id,
+                assessment=fusion_assessment,
             )
 
             # Update raw report status to 'done'

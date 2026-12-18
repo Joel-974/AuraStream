@@ -376,3 +376,50 @@ class DecisionRecord(Base):
 
     classification: Mapped["ClassificationResultRecord"] = relationship(back_populates="decisions")
     incident:       Mapped["Incident | None"]            = relationship(back_populates="decisions")
+
+
+class FusionAssessmentRecord(Base):
+    """Idempotent per-report unified four-modality fusion assessment."""
+
+    __tablename__ = "fusion_assessments"
+    __table_args__ = (
+        Index("ix_fusion_assessments_report_id", "report_id", unique=True),
+        Index("ix_fusion_assessments_incident_id", "incident_id"),
+        Index("ix_fusion_assessments_fusion_status", "fusion_status"),
+        Index("ix_fusion_assessments_requires_human_review", "requires_human_review"),
+    )
+
+    id:                       Mapped[uuid.UUID]        = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id:                Mapped[uuid.UUID]        = mapped_column(
+                                                             UUID(as_uuid=True),
+                                                             ForeignKey("raw_reports.id", ondelete="CASCADE"),
+                                                             nullable=False,
+                                                             unique=True,
+                                                         )
+    incident_id:              Mapped[uuid.UUID | None] = mapped_column(
+                                                             UUID(as_uuid=True),
+                                                             ForeignKey("incidents.id", ondelete="SET NULL"),
+                                                             nullable=True,
+                                                         )
+    is_report:                Mapped[bool]             = mapped_column(Boolean, nullable=False, default=False)
+    incident_type:            Mapped[str]              = mapped_column(String(32), nullable=False, default="none")
+    fusion_status:            Mapped[str]              = mapped_column(String(32), nullable=False, default="insufficient_evidence")
+    fusion_strategy:          Mapped[str]              = mapped_column(String(64), nullable=False, default="late_fusion_discrete_v1")
+    modality_agreement_ratio: Mapped[float | None]     = mapped_column(Float, nullable=True)
+    requires_human_review:    Mapped[bool]             = mapped_column(Boolean, nullable=False, default=True)
+    conflict_detected:        Mapped[bool]             = mapped_column(Boolean, nullable=False, default=False)
+    location_conflict:        Mapped[bool]             = mapped_column(Boolean, nullable=False, default=False)
+    assessment_payload:       Mapped[dict]             = mapped_column(JSONB, nullable=False, default=dict)
+    created_at:               Mapped[datetime]         = mapped_column(
+                                                             DateTime(timezone=True),
+                                                             nullable=False,
+                                                             default=lambda: datetime.now(timezone.utc),
+                                                         )
+    updated_at:               Mapped[datetime]         = mapped_column(
+                                                             DateTime(timezone=True),
+                                                             nullable=False,
+                                                             default=lambda: datetime.now(timezone.utc),
+                                                         )
+
+    report:   Mapped["RawReport"]       = relationship()
+    incident: Mapped["Incident | None"] = relationship()
