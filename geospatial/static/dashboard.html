@@ -161,6 +161,157 @@
       animation: none;
     }
 
+    .sound-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.12);
+      color: #bae6fd;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .sound-btn:hover { background: rgba(56, 189, 248, 0.22); }
+
+    .sound-btn.muted {
+      border-color: var(--border);
+      background: var(--panel-elev);
+      color: var(--muted);
+    }
+
+    /* Toast notifications */
+    .toast-container {
+      position: fixed;
+      top: 74px;
+      right: 18px;
+      z-index: 2000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 330px;
+      max-width: calc(100vw - 36px);
+      pointer-events: none;
+    }
+
+    .toast-card {
+      pointer-events: auto;
+      background: rgba(17, 24, 39, 0.96);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      border-left: 4px solid var(--crimson);
+      border-radius: 10px;
+      padding: 11px 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      animation: toastSlideIn 0.22s ease-out;
+    }
+
+    @keyframes toastSlideIn {
+      from { opacity: 0; transform: translateX(18px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .toast-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toast-title {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #f9fafb;
+    }
+
+    .toast-close {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 2px;
+    }
+    .toast-close:hover { color: var(--text); }
+
+    .toast-body {
+      font-size: 12px;
+      color: #d1d5db;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .toast-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .toast-view-btn {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      background: rgba(34, 211, 238, 0.16);
+      color: #67e8f9;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .toast-view-btn:hover { background: rgba(34, 211, 238, 0.28); }
+
+    /* Feed Tabs */
+    .feed-tabs {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .feed-tab {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--panel-elev);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .feed-tab.active {
+      background: rgba(34, 211, 238, 0.14);
+      border-color: rgba(34, 211, 238, 0.45);
+      color: #e0f2fe;
+    }
+
+    .feed-tab-count {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: inherit;
+    }
+
     @keyframes livePulse {
       0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
       70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
@@ -556,12 +707,18 @@
           <div class="kpi-value" id="kpi-eta">—</div>
           <div class="kpi-sub">OSRM road network</div>
         </div>
+        <button class="sound-btn" id="sound-toggle-btn" type="button" onclick="toggleSoundMute()" title="Toggle alert chime">
+          <span id="sound-toggle-icon">🔔</span>
+          <span id="sound-toggle-text">Alert Sound</span>
+        </button>
         <div class="ws-pill offline" id="ws-status">
           <span class="ws-dot"></span>
           <span id="ws-status-text">CONNECTING</span>
         </div>
       </div>
     </header>
+
+    <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
     <div class="workspace">
       <div id="map"></div>
@@ -591,10 +748,18 @@
           </div>
         </div>
 
-        <div class="drawer-section" style="padding-bottom: 8px;">
+        <div class="drawer-section" style="padding-bottom: 10px;">
           <div class="section-title" style="margin-bottom: 0;">
             <span>Live Incident Feed</span>
-            <span id="incident-feed-count">0 incidents</span>
+            <span id="incident-feed-count">0 active</span>
+          </div>
+          <div class="feed-tabs" role="tablist">
+            <button class="feed-tab active" id="tab-btn-active" type="button" onclick="setFeedTab('active')">
+              Active <span class="feed-tab-count" id="tab-count-active">0</span>
+            </button>
+            <button class="feed-tab" id="tab-btn-resolved" type="button" onclick="setFeedTab('resolved')">
+              Resolved <span class="feed-tab-count" id="tab-count-resolved">0</span>
+            </button>
           </div>
         </div>
 
@@ -658,7 +823,134 @@
       resources: new Map(),
       incidents: new Map(),
       incidentMarkers: new Map(),
+      feedTab: "active",
+      muted: localStorage.getItem("aurastream_sound_muted") === "true",
     };
+
+    let audioCtx = null;
+
+    function updateSoundButton() {
+      const btn = document.getElementById("sound-toggle-btn");
+      const icon = document.getElementById("sound-toggle-icon");
+      const label = document.getElementById("sound-toggle-text");
+      if (!btn) return;
+      if (state.muted) {
+        btn.classList.add("muted");
+        icon.textContent = "🔇";
+        label.textContent = "Muted";
+      } else {
+        btn.classList.remove("muted");
+        icon.textContent = "🔔";
+        label.textContent = "Sound On";
+      }
+    }
+
+    function toggleSoundMute() {
+      state.muted = !state.muted;
+      localStorage.setItem("aurastream_sound_muted", String(state.muted));
+      updateSoundButton();
+      if (!state.muted) {
+        ensureAudioContext();
+      }
+    }
+
+    function ensureAudioContext() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!audioCtx) audioCtx = new AudioCtx();
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function playNotificationChime() {
+      if (state.muted) return;
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const notes = [880, 1174.66];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+          gain.gain.exponentialRampToValueAtTime(0.07, now + idx * 0.11 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.11);
+          osc.stop(now + idx * 0.11 + 0.3);
+        });
+      } catch (_) {}
+    }
+
+    function showIncidentToast(inc) {
+      const container = document.getElementById("toast-container");
+      if (!container || !inc) return;
+
+      const decisions = Array.isArray(inc.decisions) ? inc.decisions : [];
+      const primaryDecision = decisions[0] || null;
+      const priority = inc.suggested_priority || (primaryDecision && primaryDecision.suggested_priority) || "high";
+      const typeLabel = String(inc.incident_type || "incident").replace(/_/g, " ");
+      const districtLabel = inc.district || "Kerala";
+
+      const toast = document.createElement("div");
+      toast.className = "toast-card";
+      toast.style.borderLeftColor = severityColor(inc.severity_score || 6);
+      toast.innerHTML = `
+        <div class="toast-header">
+          <span class="toast-title">New ${escapeHtml(typeLabel)} Alert</span>
+          <button class="toast-close" type="button" aria-label="Dismiss">&times;</button>
+        </div>
+        <div class="toast-body">
+          <span><b>${escapeHtml(districtLabel)}</b>${inc.location_text ? ` · ${escapeHtml(inc.location_text)}` : ""}</span>
+          <span class="priority-pill priority-${escapeHtml(priority)}">${escapeHtml(priority.replace(/_/g, " "))}</span>
+        </div>
+        <div class="toast-actions">
+          <button class="toast-view-btn" type="button">View</button>
+        </div>
+      `;
+
+      const removeToast = () => {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      };
+
+      toast.querySelector(".toast-close").addEventListener("click", removeToast);
+      toast.querySelector(".toast-view-btn").addEventListener("click", () => {
+        if (state.feedTab === "resolved" && inc.status !== "resolved") {
+          setFeedTab("active");
+        }
+        focusIncident(inc.id);
+        removeToast();
+      });
+
+      container.prepend(toast);
+      while (container.children.length > 4) {
+        container.removeChild(container.lastChild);
+      }
+      setTimeout(removeToast, 8500);
+    }
+
+    function setFeedTab(tab) {
+      state.feedTab = tab === "resolved" ? "resolved" : "active";
+      const activeBtn = document.getElementById("tab-btn-active");
+      const resolvedBtn = document.getElementById("tab-btn-resolved");
+      if (activeBtn) activeBtn.classList.toggle("active", state.feedTab === "active");
+      if (resolvedBtn) resolvedBtn.classList.toggle("active", state.feedTab === "resolved");
+      renderIncidentsAndRoutes();
+    }
+
+    updateSoundButton();
+    document.addEventListener("click", () => {
+      if (!state.muted) ensureAudioContext();
+    }, { once: true });
 
     function toggleLayer(name, btn) {
       layerVisibility[name] = !layerVisibility[name];
@@ -754,9 +1046,14 @@
       layerGroups.routes.clearLayers();
       state.incidentMarkers.clear();
 
-      const incidents = sortedIncidents();
+      const allIncidents = sortedIncidents();
+      const visibleIncidents = allIncidents.filter((inc) =>
+        state.feedTab === "resolved"
+          ? inc.status === "resolved"
+          : inc.status !== "resolved"
+      );
 
-      for (const inc of incidents) {
+      for (const inc of visibleIncidents) {
         const isResolved = inc.status === "resolved";
         const color = isResolved ? "#6b7280" : severityColor(inc.severity_score);
         const clusterBadge = inc.report_count > 1
@@ -814,11 +1111,11 @@
         }
       }
 
-      renderIncidentFeed(incidents);
-      renderKpis(incidents);
+      renderIncidentFeed(visibleIncidents);
+      renderKpis(allIncidents, visibleIncidents.length);
     }
 
-    function renderKpis(incidents) {
+    function renderKpis(incidents, visibleCount) {
       const active = incidents.filter((i) => i.status !== "resolved");
       const resolved = incidents.length - active.length;
       const totalReports = incidents.reduce((acc, i) => acc + (i.report_count || 1), 0);
@@ -843,13 +1140,19 @@
       document.getElementById("kpi-dedup-sub").textContent = `${Math.max(0, fusedRatio)}% deduplicated`;
       document.getElementById("kpi-units").textContent = activeRoutesCount;
       document.getElementById("kpi-eta").textContent = avgEtaText;
-      document.getElementById("incident-feed-count").textContent = `${incidents.length} incidents`;
+      document.getElementById("tab-count-active").textContent = active.length;
+      document.getElementById("tab-count-resolved").textContent = resolved;
+      const shown = typeof visibleCount === "number" ? visibleCount : active.length;
+      document.getElementById("incident-feed-count").textContent = `${shown} ${state.feedTab}`;
     }
 
     function renderIncidentFeed(incidents) {
       const feed = document.getElementById("incident-feed");
       if (!incidents.length) {
-        feed.innerHTML = `<div class="empty-state">No Kerala incidents reported yet. Run <code>scripts/demo_kerala.py</code> to stream live alerts.</div>`;
+        const emptyMsg = state.feedTab === "resolved"
+          ? "No resolved incidents archived yet."
+          : "No active Kerala incidents. Check the <b>Resolved</b> tab for archived incidents.";
+        feed.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
         return;
       }
 
@@ -985,8 +1288,16 @@
           renderIncidentsAndRoutes();
         } else if (msg.type === "incident_update" || msg.type === "incident_resolved") {
           if (msg.incident) {
+            const isBrandNew =
+              msg.type === "incident_update" &&
+              !state.incidents.has(msg.incident.id) &&
+              msg.incident.status !== "resolved";
             state.incidents.set(msg.incident.id, msg.incident);
             renderIncidentsAndRoutes();
+            if (isBrandNew) {
+              showIncidentToast(msg.incident);
+              playNotificationChime();
+            }
           }
           await refreshResources();
         } else if (msg.type === "incident_merged") {

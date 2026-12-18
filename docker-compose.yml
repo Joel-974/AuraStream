@@ -88,9 +88,12 @@ services:
       - api
     env_file: .env
     environment:
-      INGEST_API_URL:   http://api:8000
-      MEDIA_AUDIO_DIR:  /app/media/audio
-      MEDIA_IMAGES_DIR: /app/media/images
+      DATABASE_URL:            postgresql+asyncpg://${POSTGRES_USER:-aura}:${POSTGRES_PASSWORD:-aura_secret}@db:5432/${POSTGRES_DB:-aurastream}
+      EVENT_BUS_BACKEND:       kafka
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      INGEST_API_URL:          http://api:8000
+      MEDIA_AUDIO_DIR:         /app/media/audio
+      MEDIA_IMAGES_DIR:        /app/media/images
     volumes:
       - ./media:/app/media
     profiles: ["phase1", "phase3"]

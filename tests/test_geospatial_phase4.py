@@ -50,6 +50,10 @@ async def test_dashboard_html_and_root_redirect():
         assert "World_Dark_Gray_Reference" in html
         assert "/ws/incidents" in html
         assert "/v1/geospatial/incidents/" in html
+        assert "toast-container" in html
+        assert "sound-toggle-btn" in html
+        assert "setFeedTab('active')" in html
+        assert "setFeedTab('resolved')" in html
 
 
 @pytest.mark.asyncio
@@ -251,3 +255,70 @@ def test_websocket_incidents_initial_snapshot():
                 assert len(msg["resources"]) == 1
                 assert msg["resources"][0]["name"] == "General Hospital Ernakulam"
                 assert msg["incidents"] == []
+
+
+@pytest.mark.asyncio
+async def test_geospatial_incidents_status_filter_and_snapshot_counts():
+    """GET /v1/geospatial/incidents supports ?status=active|resolved|all and snapshot includes counts."""
+    active_inc = {
+        "id": str(uuid.uuid4()),
+        "incident_type": IncidentType.flood.value,
+        "status": IncidentStatus.dispatched.value,
+        "severity_score": 7.5,
+        "district": "Kollam",
+        "centroid_lat": 8.8932,
+        "centroid_lon": 76.6141,
+        "report_count": 1,
+        "people_affected_est": 4,
+        "dispatch_routes": [],
+    }
+    resolved_inc = {
+        "id": str(uuid.uuid4()),
+        "incident_type": IncidentType.landslide.value,
+        "status": IncidentStatus.resolved.value,
+        "severity_score": 8.1,
+        "district": "Wayanad",
+        "centroid_lat": 11.5553,
+        "centroid_lon": 76.1353,
+        "report_count": 2,
+        "people_affected_est": 6,
+        "dispatch_routes": [],
+    }
+
+    mock_session = AsyncMock()
+
+    @asynccontextmanager
+    async def fake_get_session():
+        yield mock_session
+
+    transport = ASGITransport(app=app)
+    with (
+        patch("geospatial.api.get_session", side_effect=fake_get_session),
+        patch("geospatial.api.fetch_active_resources", AsyncMock(return_value=[])),
+        patch(
+            "geospatial.api.fetch_enriched_incidents",
+            AsyncMock(return_value=[active_inc, resolved_inc]),
+        ),
+    ):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            all_resp = await client.get("/v1/geospatial/incidents?status=all")
+            assert all_resp.status_code == 200
+            all_data = all_resp.json()
+            assert all_data["count"] == 2
+            assert all_data["active_count"] == 1
+            assert all_data["resolved_count"] == 1
+
+            act_resp = await client.get("/v1/geospatial/incidents?status=active")
+            assert act_resp.status_code == 200
+            act_data = act_resp.json()
+            assert act_data["count"] == 1
+            assert act_data["incidents"][0]["id"] == active_inc["id"]
+
+            res_resp = await client.get("/v1/geospatial/incidents?status=resolved")
+            assert res_resp.status_code == 200
+            res_data = res_resp.json()
+            assert res_data["count"] == 1
+            assert res_data["incidents"][0]["id"] == resolved_inc["id"]
+
+        snapshot = await ws_manager.build_snapshot()
+        assert snapshot["counts"] == {"active": 1, "resolved": 1, "total": 2}

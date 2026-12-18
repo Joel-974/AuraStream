@@ -17,14 +17,15 @@ import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect, status
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from geospatial.cluster import merge_incidents
+from ingestion.bus import KafkaEventBus, event_bus
 from ingestion.db import get_session
 from ingestion.models import (
     ClassificationResultRecord,
@@ -52,6 +53,12 @@ def _iso(dt: datetime | None) -> str | None:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc).isoformat()
     return dt.astimezone(timezone.utc).isoformat()
+
+
+def _compute_incident_counts(incidents: list[dict[str, Any]]) -> dict[str, int]:
+    active = sum(1 for i in incidents if i.get("status") != IncidentStatus.resolved.value)
+    resolved = len(incidents) - active
+    return {"active": active, "resolved": resolved, "total": len(incidents)}
 
 
 def _serialize_resource(res: EmergencyResource) -> dict[str, Any]:
@@ -297,6 +304,7 @@ class IncidentConnectionManager:
             "type": "snapshot",
             "resources": resources,
             "incidents": incidents,
+            "counts": _compute_incident_counts(incidents),
         }
 
     async def connect(self, websocket: WebSocket) -> None:
@@ -399,12 +407,17 @@ class IncidentConnectionManager:
 
                     if updated_incident_ids:
                         enriched = await fetch_enriched_incidents(session)
+                        counts = _compute_incident_counts(enriched)
                         by_id = {uuid.UUID(item["id"]): item for item in enriched}
                         for inc_id in updated_incident_ids:
                             inc_payload = by_id.get(inc_id)
                             if inc_payload is not None:
                                 await self.broadcast(
-                                    {"type": "incident_update", "incident": inc_payload}
+                                    {
+                                        "type": "incident_update",
+                                        "incident": inc_payload,
+                                        "counts": counts,
+                                    }
                                 )
             except asyncio.CancelledError:
                 break
@@ -447,11 +460,28 @@ async def list_geospatial_resources() -> dict[str, Any]:
 
 
 @router.get("/v1/geospatial/incidents")
-async def list_geospatial_incidents() -> dict[str, Any]:
-    """Return all incidents ordered by recency with dispatch routes & report summaries."""
+async def list_geospatial_incidents(
+    status_filter: Literal["active", "resolved", "all"] = Query(default="all", alias="status"),
+) -> dict[str, Any]:
+    """Return incidents ordered by recency, optionally filtered by status ('active'|'resolved'|'all')."""
     async with get_session() as session:
-        incidents = await fetch_enriched_incidents(session)
-    return {"incidents": incidents, "count": len(incidents)}
+        all_incidents = await fetch_enriched_incidents(session)
+
+    counts = _compute_incident_counts(all_incidents)
+    if status_filter == "active":
+        incidents = [i for i in all_incidents if i.get("status") != IncidentStatus.resolved.value]
+    elif status_filter == "resolved":
+        incidents = [i for i in all_incidents if i.get("status") == IncidentStatus.resolved.value]
+    else:
+        incidents = all_incidents
+
+    return {
+        "incidents": incidents,
+        "count": len(incidents),
+        "active_count": counts["active"],
+        "resolved_count": counts["resolved"],
+        "status": status_filter,
+    }
 
 
 @router.post("/v1/geospatial/incidents/{incident_id}/resolve")
@@ -516,6 +546,24 @@ async def resolve_incident(incident_id: uuid.UUID) -> dict[str, Any]:
     await ws_manager.broadcast(
         {"type": "incident_resolved", "incident": resolved_payload}
     )
+
+    if isinstance(event_bus, KafkaEventBus):
+        recent_reports = (resolved_payload.get("reports_summary") or {}).get("recent_reports") or []
+        tg_reports = [r for r in recent_reports if r.get("source") == "telegram" and r.get("id")]
+        if tg_reports:
+            try:
+                await event_bus.publish(
+                    topic="incidents.routed",
+                    payload={
+                        "event_type": "incident_resolved",
+                        "is_new_incident": False,
+                        "incident": resolved_payload,
+                        "routes": resolved_payload.get("dispatch_routes", []),
+                    },
+                    report_id=uuid.UUID(str(tg_reports[0]["id"])),
+                )
+            except Exception as exc:
+                logger.warning("Failed to publish incident_resolved event to Kafka: %s", exc)
 
     return {"status": "resolved", "incident": resolved_payload}
 

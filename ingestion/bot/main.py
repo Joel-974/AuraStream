@@ -16,6 +16,8 @@ import asyncio
 import logging
 import os
 import sys
+import uuid
+from typing import Any
 
 from dotenv import load_dotenv
 
@@ -26,9 +28,13 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
 from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup
 import httpx
+from sqlalchemy import select
 
 from ingestion.adapters.telegram import TelegramAdapter
+from ingestion.bus import KafkaEventBus, event_bus
+from ingestion.db import close_engine, get_session
 from ingestion.logging import setup_structured_logging
+from ingestion.models import ClassificationResultRecord, DecisionRecord, RawReport
 
 setup_structured_logging(service_name="telegram-bot")
 logger = logging.getLogger("aurastream.bot")
@@ -147,6 +153,209 @@ async def forward_to_api(message: Message, bot: Bot | None = None) -> None:
             pass
 
 
+def format_routed_notification(
+    incident: dict[str, Any],
+    routes: list[dict[str, Any]],
+    authority: str | None,
+    report_id: uuid.UUID,
+) -> str:
+    """Format a concise citizen update confirming dispatch & nearest responder ETA."""
+    short_id = str(report_id)[:8]
+    inc_type = str(incident.get("incident_type") or "incident").replace("_", " ").title()
+    district = str(incident.get("district") or "Kerala")
+    auth_label = (
+        str(authority).replace("_", " ")
+        if authority
+        else "Emergency Operations Center"
+    )
+
+    lines = [
+        f"🚨 Update on Report #{short_id}:",
+        f"• Incident: {inc_type} ({district})",
+        f"• Assigned Authority: {auth_label}",
+    ]
+    if routes:
+        nearest = min(routes, key=lambda r: float(r.get("eta_seconds") or 0))
+        eta_mins = max(1, round(float(nearest.get("eta_seconds") or 0) / 60))
+        responder = str(nearest.get("resource_name") or "Nearest response unit")
+        lines.append(f"• Nearest Responder: {responder} (~{eta_mins} min ETA)")
+    else:
+        lines.append("• Nearest Responder: Unit assignment in progress")
+
+    return "\n".join(lines)
+
+
+def format_resolved_notification(incident: dict[str, Any]) -> str:
+    """Format a concise citizen update confirming incident resolution."""
+    inc_type = str(incident.get("incident_type") or "incident").replace("_", " ").title()
+    district = str(incident.get("district") or "Kerala")
+    return (
+        f"✅ Update on your {inc_type} report ({district}):\n"
+        "This incident has been marked RESOLVED by emergency authorities. Stay safe!"
+    )
+
+
+async def _send_telegram_safe(
+    bot: Bot,
+    *,
+    chat_id_raw: str,
+    msg_id_raw: str | None,
+    text: str,
+) -> None:
+    """Send a Telegram update safely without crashing the consumer on invalid/unreachable chats."""
+    try:
+        chat_id = int(str(chat_id_raw).strip())
+    except (TypeError, ValueError):
+        logger.debug("Skipping non-numeric Telegram chat_id=%r", chat_id_raw)
+        return
+
+    reply_to: int | None = None
+    if msg_id_raw and str(msg_id_raw).strip().isdigit():
+        reply_to = int(str(msg_id_raw).strip())
+
+    try:
+        await bot.send_message(
+            chat_id=chat_id,
+            text=text,
+            reply_to_message_id=reply_to,
+        )
+    except Exception as exc:
+        if reply_to is not None:
+            try:
+                await bot.send_message(chat_id=chat_id, text=text)
+                return
+            except Exception as inner_exc:
+                logger.warning("Failed to send Telegram follow-up to chat %s: %s", chat_id, inner_exc)
+                return
+        logger.warning("Failed to send Telegram follow-up to chat %s: %s", chat_id, exc)
+
+
+async def handle_routed_event(event: dict[str, Any], bot: Bot) -> None:
+    """
+    Process a single 'incidents.routed' event:
+    - Looks up linked Telegram RawReport(s) and assigned authority.
+    - Sends a citizen update back via Telegram (dispatched or resolved).
+    - Always acks the event cleanly so Telegram API errors never stall the consumer.
+    """
+    event_id = uuid.UUID(str(event["id"]))
+    payload = event.get("payload") or {}
+    incident = payload.get("incident") or {}
+    routes = payload.get("routes") or []
+    is_resolved_event = (
+        payload.get("event_type") == "incident_resolved"
+        or incident.get("status") == "resolved"
+    )
+
+    try:
+        if is_resolved_event:
+            inc_id_raw = incident.get("id")
+            if inc_id_raw:
+                inc_uuid = uuid.UUID(str(inc_id_raw))
+                async with get_session() as session:
+                    tg_reports = (
+                        await session.execute(
+                            select(RawReport)
+                            .where(
+                                RawReport.incident_id == inc_uuid,
+                                RawReport.source == "telegram",
+                            )
+                            .order_by(RawReport.received_at.desc())
+                        )
+                    ).scalars().all()
+
+                seen_chats: set[str] = set()
+                text = format_resolved_notification(incident)
+                for rep in tg_reports:
+                    if rep.source_chat_id in seen_chats:
+                        continue
+                    seen_chats.add(rep.source_chat_id)
+                    await _send_telegram_safe(
+                        bot,
+                        chat_id_raw=rep.source_chat_id,
+                        msg_id_raw=rep.source_msg_id,
+                        text=text,
+                    )
+        else:
+            report_id_raw = event.get("report_id")
+            if report_id_raw:
+                rep_uuid = uuid.UUID(str(report_id_raw))
+                async with get_session() as session:
+                    raw_report = (
+                        await session.execute(
+                            select(RawReport).where(RawReport.id == rep_uuid)
+                        )
+                    ).scalar_one_or_none()
+
+                    authority: str | None = None
+                    if raw_report is not None and raw_report.source == "telegram":
+                        authority = (
+                            await session.execute(
+                                select(DecisionRecord.assigned_authority)
+                                .join(
+                                    ClassificationResultRecord,
+                                    DecisionRecord.classification_id == ClassificationResultRecord.id,
+                                )
+                                .where(ClassificationResultRecord.report_id == rep_uuid)
+                                .order_by(DecisionRecord.created_at.desc())
+                                .limit(1)
+                            )
+                        ).scalar_one_or_none()
+                        if authority is None and incident.get("id"):
+                            authority = (
+                                await session.execute(
+                                    select(DecisionRecord.assigned_authority)
+                                    .where(DecisionRecord.incident_id == uuid.UUID(str(incident["id"])))
+                                    .order_by(DecisionRecord.created_at.desc())
+                                    .limit(1)
+                                )
+                            ).scalar_one_or_none()
+
+                if raw_report is not None and raw_report.source == "telegram":
+                    text = format_routed_notification(incident, routes, authority, rep_uuid)
+                    await _send_telegram_safe(
+                        bot,
+                        chat_id_raw=raw_report.source_chat_id,
+                        msg_id_raw=raw_report.source_msg_id,
+                        text=text,
+                    )
+    except Exception as exc:
+        logger.warning("Error handling incidents.routed event %s: %s", event_id, exc, exc_info=True)
+    finally:
+        if isinstance(event_bus, KafkaEventBus):
+            await event_bus.ack(event_id)
+        else:
+            async with get_session() as session:
+                await event_bus.ack(event_id, session=session)
+
+
+async def run_incidents_routed_listener(bot: Bot) -> None:
+    """Background consumer listening on 'incidents.routed' for Telegram citizen follow-ups."""
+    logger.info("Telegram citizen notification listener started on 'incidents.routed'...")
+    while True:
+        try:
+            if isinstance(event_bus, KafkaEventBus):
+                events = await event_bus.consume(topic="incidents.routed", batch_size=10)
+            else:
+                async with get_session() as session:
+                    events = await event_bus.consume(
+                        topic="incidents.routed",
+                        session=session,
+                        batch_size=10,
+                    )
+
+            if events:
+                for ev in events:
+                    await handle_routed_event(ev, bot)
+            else:
+                await asyncio.sleep(2.0)
+        except asyncio.CancelledError:
+            logger.info("Telegram citizen notification listener stopping...")
+            break
+        except Exception as exc:
+            logger.warning("Telegram notification listener error: %s", exc)
+            await asyncio.sleep(2.0)
+
+
 async def main() -> None:
     if not BOT_TOKEN or BOT_TOKEN.startswith("REPLACE_"):
         logger.error("BOT_TOKEN is not configured in .env. Exiting.")
@@ -201,9 +410,19 @@ async def main() -> None:
             logger.exception(f"Error handling generic message: {exc}")
 
     logger.info("Starting Telegram bot in long-polling mode...")
-    # Delete webhook if any was set, then start long-polling
+    # Delete webhook if any was set, then start long-polling + incidents.routed listener
     await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+    listener_task = asyncio.create_task(run_incidents_routed_listener(bot))
+    try:
+        await dp.start_polling(bot)
+    finally:
+        listener_task.cancel()
+        try:
+            await listener_task
+        except asyncio.CancelledError:
+            pass
+        await event_bus.close()
+        await close_engine()
 
 
 if __name__ == "__main__":
