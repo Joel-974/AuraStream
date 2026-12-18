@@ -698,12 +698,12 @@
           <div class="kpi-sub" id="kpi-dedup-sub">0% deduplicated</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Dispatched Units</div>
+          <div class="kpi-label">RECOMMENDED ROUTES</div>
           <div class="kpi-value" id="kpi-units">0</div>
-          <div class="kpi-sub">Active responder routes</div>
+          <div class="kpi-sub">OSRM responder routes</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Avg Dispatch ETA</div>
+          <div class="kpi-label">Avg Route ETA</div>
           <div class="kpi-value" id="kpi-eta">—</div>
           <div class="kpi-sub">OSRM road network</div>
         </div>
@@ -983,6 +983,11 @@
       return "sev-low";
     }
 
+    function displayIncidentStatus(status) {
+      if (status === "dispatched") return "ROUTED";
+      return String(status || "").toUpperCase();
+    }
+
     function stationSymbol(type) {
       if (type === "hospital") return "+";
       if (type === "fire_station") return "F";
@@ -1076,7 +1081,7 @@
         const marker = L.marker([inc.centroid_lat, inc.centroid_lon], { icon }).bindPopup(`
           <div style="min-width:210px;font-size:12px;">
             <div style="font-weight:700;text-transform:uppercase;margin-bottom:4px;">
-              ${escapeHtml(inc.incident_type.replace("_", " "))} (${escapeHtml(inc.status)})
+              ${escapeHtml(inc.incident_type.replace("_", " "))} (${escapeHtml(displayIncidentStatus(inc.status))})
             </div>
             <div>District: <b>${escapeHtml(inc.district || "Kerala")}</b></div>
             ${inc.location_text ? `<div>Location: ${escapeHtml(inc.location_text)}</div>` : ""}
@@ -1196,7 +1201,7 @@
           <div class="incident-card ${severityClass(inc.severity_score)} ${isResolved ? "is-resolved" : ""}">
             <div class="card-top">
               <div class="type-badge">${escapeHtml(inc.incident_type.replace("_", " "))}</div>
-              <span class="status-pill status-${escapeHtml(inc.status)}">${escapeHtml(inc.status)}</span>
+              <span class="status-pill status-${escapeHtml(inc.status)}">${escapeHtml(displayIncidentStatus(inc.status))}</span>
             </div>
             <div class="loc-line">
               <b>${escapeHtml(inc.district || "Kerala")}</b>${inc.location_text ? ` — ${escapeHtml(inc.location_text)}` : ""}

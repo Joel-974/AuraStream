@@ -163,12 +163,13 @@ def test_orm_metadata_and_postgis_query_compilation():
 
 
 def test_kerala_seed_dataset_validity():
-    """Verify 25+ Kerala resources, strict bounding box, uniqueness, and district/type coverage."""
+    """Verify 90+ Kerala resources across all 14 districts, strict bounding box, and uniqueness."""
     validated = validate_kerala_resources()
-    assert len(validated) >= 25
+    assert len(validated) >= 90
     assert len(validated) == len(KERALA_RESOURCES)
 
     districts = {r.district for r in validated}
+    assert len(districts) == 14
     assert {"Thiruvananthapuram", "Kottayam", "Ernakulam", "Idukki", "Wayanad"}.issubset(districts)
 
     resource_types = {r.resource_type for r in validated}

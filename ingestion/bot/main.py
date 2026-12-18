@@ -172,15 +172,17 @@ def format_routed_notification(
     lines = [
         f"🚨 Update on Report #{short_id}:",
         f"• Incident: {inc_type} ({district})",
-        f"• Assigned Authority: {auth_label}",
+        f"• Routed Authority: {auth_label}",
     ]
     if routes:
         nearest = min(routes, key=lambda r: float(r.get("eta_seconds") or 0))
         eta_mins = max(1, round(float(nearest.get("eta_seconds") or 0) / 60))
-        responder = str(nearest.get("resource_name") or "Nearest response unit")
-        lines.append(f"• Nearest Responder: {responder} (~{eta_mins} min ETA)")
+        responder = str(nearest.get("resource_name") or "Nearest response station")
+        lines.append(
+            f"• Recommended Station: {responder} (est. ~{eta_mins} min road ETA)"
+        )
     else:
-        lines.append("• Nearest Responder: Unit assignment in progress")
+        lines.append("• Recommended Station: Route calculation in progress")
 
     return "\n".join(lines)
 

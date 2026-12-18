@@ -54,6 +54,8 @@ async def test_dashboard_html_and_root_redirect():
         assert "sound-toggle-btn" in html
         assert "setFeedTab('active')" in html
         assert "setFeedTab('resolved')" in html
+        assert "RECOMMENDED ROUTES" in html
+        assert "displayIncidentStatus" in html
 
 
 @pytest.mark.asyncio

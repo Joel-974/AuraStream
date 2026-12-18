@@ -92,7 +92,8 @@ async def test_handle_routed_event_sends_telegram_followup_and_resilient_on_erro
     assert "Kollam" in send_kwargs["text"]
     assert "State Disaster Response Force" in send_kwargs["text"]
     assert "Kerala Fire & Rescue Kollam" in send_kwargs["text"]
-    assert "7 min ETA" in send_kwargs["text"]
+    assert "Recommended Station" in send_kwargs["text"]
+    assert "7 min road ETA" in send_kwargs["text"]
     mock_bus.ack.assert_awaited_once()
 
     # Telegram API error must not propagate
