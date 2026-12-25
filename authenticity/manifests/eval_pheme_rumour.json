@@ -1,0 +1,121 @@
+{
+  "generated_at": "2026-12-21T05:51:02.844040+00:00",
+  "duration_seconds": 607.15,
+  "config": {
+    "task": "pheme_rumour",
+    "architecture": "distilbert-base-uncased",
+    "modality": "text",
+    "device": "cpu",
+    "epochs": 2,
+    "batch_size": 32,
+    "max_length": 96,
+    "lr": 3e-05,
+    "freeze_layers": 4,
+    "class_weights": [
+      0.7192293405532837,
+      1.640358328819275
+    ],
+    "seed": 42,
+    "label_names": [
+      "non-rumour",
+      "rumour"
+    ],
+    "split_sizes": {
+      "train": 3845,
+      "val": 1221,
+      "test": 1359
+    },
+    "train_label_counts": {
+      "rumour": 1172,
+      "non-rumour": 2673
+    }
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.47502524227150217,
+      "val_macro_f1": 0.7487154625163674,
+      "val_accuracy": 0.7559377559377559
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.3229175500633303,
+      "val_macro_f1": 0.7254399321550411,
+      "val_accuracy": 0.742014742014742
+    }
+  ],
+  "val_metrics": {
+    "accuracy": 0.7559377559377559,
+    "precision_macro": 0.7513382849877881,
+    "recall_macro": 0.7470606613717462,
+    "macro_f1": 0.7487154625163674,
+    "precision_weighted": 0.7547733329124475,
+    "recall_weighted": 0.7559377559377559,
+    "weighted_f1": 0.7548910467462503,
+    "label_names": [
+      "non-rumour",
+      "rumour"
+    ],
+    "confusion_matrix": [
+      [
+        565,
+        134
+      ],
+      [
+        164,
+        358
+      ]
+    ],
+    "per_class": {
+      "non-rumour": {
+        "precision": 0.7750342935528121,
+        "recall": 0.8082975679542204,
+        "f1-score": 0.7913165266106442,
+        "support": 699.0
+      },
+      "rumour": {
+        "precision": 0.7276422764227642,
+        "recall": 0.685823754789272,
+        "f1-score": 0.7061143984220908,
+        "support": 522.0
+      }
+    }
+  },
+  "test_metrics": {
+    "accuracy": 0.7380426784400295,
+    "precision_macro": 0.7384334975369458,
+    "recall_macro": 0.7362825119112708,
+    "macro_f1": 0.7366451107191848,
+    "precision_weighted": 0.7382755068381924,
+    "recall_weighted": 0.7380426784400295,
+    "weighted_f1": 0.7374497709220954,
+    "label_names": [
+      "non-rumour",
+      "rumour"
+    ],
+    "confusion_matrix": [
+      [
+        452,
+        199
+      ],
+      [
+        157,
+        551
+      ]
+    ],
+    "per_class": {
+      "non-rumour": {
+        "precision": 0.7422003284072249,
+        "recall": 0.6943164362519201,
+        "f1-score": 0.7174603174603175,
+        "support": 651.0
+      },
+      "rumour": {
+        "precision": 0.7346666666666667,
+        "recall": 0.7782485875706214,
+        "f1-score": 0.7558299039780522,
+        "support": 708.0
+      }
+    }
+  }
+}

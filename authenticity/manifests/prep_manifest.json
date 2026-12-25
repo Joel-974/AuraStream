@@ -1,0 +1,87 @@
+{
+  "generated_at": "2026-12-21T05:40:27.009903+00:00",
+  "output_parquet": "data/processed/authenticity/unified_authenticity.parquet",
+  "summary": {
+    "total_records": 24476,
+    "by_dataset": {
+      "crisismmd": 18051,
+      "pheme": 6425
+    },
+    "crisismmd_images_valid": 17984,
+    "crisismmd_images_missing_or_invalid": 67,
+    "empty_clean_text_count": 0,
+    "veracity_label_distribution": {
+      "None": 22074,
+      "true": 1067,
+      "unverified": 942,
+      "false": 393
+    },
+    "rumour_label_distribution": {
+      "None": 18051,
+      "rumour": 2402,
+      "non-rumour": 4023
+    },
+    "consistency_label_distribution": {
+      "None": 24476
+    },
+    "crisismmd_informative_distribution": {
+      "not_informative": 6945,
+      "informative": 11106
+    },
+    "crisismmd_humanitarian_distribution": {
+      "not_humanitarian": 6978,
+      "other_relevant_information": 4472,
+      "infrastructure_and_utility_damage": 2472,
+      "vehicle_damage": 175,
+      "affected_individuals": 581,
+      "rescue_volunteering_or_donation_effort": 3014,
+      "injured_or_dead_people": 326,
+      "missing_or_found_people": 33
+    },
+    "excluded_cross_event_duplicates": 31
+  },
+  "split_audit": {
+    "total_records": 24476,
+    "split_counts": {
+      "val": 2795,
+      "test": 3745,
+      "train": 17936
+    },
+    "dataset_split_counts": {
+      "crisismmd": {
+        "val": 1574,
+        "test": 2386,
+        "train": 14091
+      },
+      "pheme": {
+        "train": 3845,
+        "test": 1359,
+        "val": 1221
+      }
+    },
+    "overlap_source_post_id": {
+      "train-val": 0,
+      "train-test": 0,
+      "val-test": 0
+    },
+    "overlap_text_hash": {
+      "train-val": 0,
+      "train-test": 0,
+      "val-test": 0
+    },
+    "overlap_image_phash": {
+      "train-val": 0,
+      "train-test": 0,
+      "val-test": 0
+    },
+    "overlap_event_id": {
+      "train-val": 0,
+      "train-test": 0,
+      "val-test": 0
+    },
+    "crisismmd_veracity_labels_non_null": 0,
+    "crisismmd_consistency_labels_non_null": 0,
+    "pheme_non_rumour_veracity_non_null": 0,
+    "leakage_free": true
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "generated_at": "2026-12-25T03:25:17.719350+00:00",
+  "dataset": "mediaeval2016_verifying_multimedia_use",
+  "license": "Apache-2.0",
+  "source": "https://github.com/MKLab-ITI/image-verification-corpus",
+  "total_matched_raw": 1103,
+  "total_kept": 1103,
+  "excluded_cross_event_duplicates": 0,
+  "split_label_counts": {
+    "train": {
+      "fake": 334,
+      "real": 321
+    },
+    "test": {
+      "real": 73,
+      "fake": 116
+    },
+    "val": {
+      "fake": 188,
+      "real": 71
+    }
+  },
+  "overlap_post_id": {
+    "train-val": 0,
+    "train-test": 0,
+    "val-test": 0
+  },
+  "overlap_text_hash": {
+    "train-val": 0,
+    "train-test": 0,
+    "val-test": 0
+  },
+  "overlap_image_phash": {
+    "train-val": 0,
+    "train-test": 0,
+    "val-test": 0
+  },
+  "overlap_event_id": {
+    "train-val": 0,
+    "train-test": 0,
+    "val-test": 0
+  },
+  "leakage_free": true
+}

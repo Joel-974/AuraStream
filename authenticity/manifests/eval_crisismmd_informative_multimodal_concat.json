@@ -1,0 +1,161 @@
+{
+  "generated_at": "2026-12-24T16:31:13.507627+00:00",
+  "duration_seconds": 4266.63,
+  "config": {
+    "task": "crisismmd_informative_multimodal",
+    "fusion_type": "concat",
+    "text_backbone": "distilbert-base-uncased",
+    "image_backbone": "resnet50 (IMAGENET1K_V2)",
+    "device": "cpu",
+    "epochs": 2,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "modality_dropout": 0.15,
+    "seed": 42,
+    "label_names": [
+      "not_informative",
+      "informative"
+    ],
+    "split_sizes": {
+      "train": 14043,
+      "val": 1565,
+      "test": 2376
+    }
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.5334728738645215,
+      "val_macro_f1": 0.7177229696063776,
+      "val_accuracy": 0.7686900958466454
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.44106399778760375,
+      "val_macro_f1": 0.6924801386101975,
+      "val_accuracy": 0.7373801916932907
+    }
+  ],
+  "test_metrics": {
+    "accuracy": 0.8274410774410774,
+    "precision_macro": 0.828654612649198,
+    "recall_macro": 0.8257799770683725,
+    "macro_f1": 0.826489028213166,
+    "precision_weighted": 0.8281317072343168,
+    "recall_weighted": 0.8274410774410774,
+    "weighted_f1": 0.8270624214981581,
+    "label_names": [
+      "not_informative",
+      "informative"
+    ],
+    "confusion_matrix": [
+      [
+        895,
+        240
+      ],
+      [
+        170,
+        1071
+      ]
+    ],
+    "per_class": {
+      "not_informative": {
+        "precision": 0.8403755868544601,
+        "recall": 0.788546255506608,
+        "f1-score": 0.8136363636363636,
+        "support": 1135.0
+      },
+      "informative": {
+        "precision": 0.816933638443936,
+        "recall": 0.863013698630137,
+        "f1-score": 0.8393416927899686,
+        "support": 1241.0
+      }
+    }
+  },
+  "calibration_metrics": {
+    "temperature": 0.7595525979995728,
+    "ece_before": 0.05032040620291674,
+    "ece_after": 0.022260152480819022,
+    "auroc": 0.9193310780349797,
+    "brier_before": 0.1160610243678093,
+    "brier_after": 0.11377639323472977
+  },
+  "missing_modality_eval": {
+    "text_only_dropped_image": {
+      "accuracy": 0.7925084175084175,
+      "precision_macro": 0.8189302791306359,
+      "recall_macro": 0.7858296030982546,
+      "macro_f1": 0.785174745147089,
+      "precision_weighted": 0.8153024069389841,
+      "recall_weighted": 0.7925084175084175,
+      "weighted_f1": 0.7869455179723757,
+      "label_names": [
+        "not_informative",
+        "informative"
+      ],
+      "confusion_matrix": [
+        [
+          722,
+          413
+        ],
+        [
+          80,
+          1161
+        ]
+      ],
+      "per_class": {
+        "not_informative": {
+          "precision": 0.9002493765586035,
+          "recall": 0.6361233480176212,
+          "f1-score": 0.7454827052142489,
+          "support": 1135.0
+        },
+        "informative": {
+          "precision": 0.7376111817026684,
+          "recall": 0.935535858178888,
+          "f1-score": 0.8248667850799289,
+          "support": 1241.0
+        }
+      }
+    },
+    "image_only_dropped_text": {
+      "accuracy": 0.7748316498316499,
+      "precision_macro": 0.779941071367213,
+      "recall_macro": 0.7776374034014064,
+      "macro_f1": 0.7746524615720896,
+      "precision_weighted": 0.78219773254542,
+      "recall_weighted": 0.7748316498316499,
+      "weighted_f1": 0.7743689696987556,
+      "label_names": [
+        "not_informative",
+        "informative"
+      ],
+      "confusion_matrix": [
+        [
+          954,
+          181
+        ],
+        [
+          354,
+          887
+        ]
+      ],
+      "per_class": {
+        "not_informative": {
+          "precision": 0.7293577981651376,
+          "recall": 0.8405286343612335,
+          "f1-score": 0.7810069586573885,
+          "support": 1135.0
+        },
+        "informative": {
+          "precision": 0.8305243445692884,
+          "recall": 0.7147461724415793,
+          "f1-score": 0.7682979644867908,
+          "support": 1241.0
+        }
+      }
+    }
+  },
+  "uncertainty_selective_eval": {}
+}

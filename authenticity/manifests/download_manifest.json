@@ -1,0 +1,38 @@
+{
+  "generated_at": "2026-12-21T05:03:00.210853+00:00",
+  "datasets": {
+    "pheme_9event": {
+      "dataset": "pheme_9event",
+      "license": "CC-BY 4.0",
+      "permitted_use": "Academic research with attribution; raw tweet text subject to Twitter/X ownership.",
+      "doi_url": "https://doi.org/10.6084/m9.figshare.6392078",
+      "download_url": "https://ndownloader.figshare.com/files/11767817",
+      "figshare_md5": "11530d4c0c7127fc78bbc1e46f2498f8",
+      "archive_path": "data/raw/pheme/PHEME_veracity.tar.bz2",
+      "size_bytes": 46529729,
+      "sha256": "079f6ffdbc0b367399262f101774372e5d19dd8278c33d6c97a84461a9bc58dd"
+    },
+    "crisismmd_v2": {
+      "dataset": "crisismmd_v2",
+      "license": "CC BY-NC-SA 4.0",
+      "permitted_use": "Non-commercial academic research with attribution; raw tweet text subject to Twitter/X terms.",
+      "source_url": "https://huggingface.co/datasets/QCRI/CrisisMMD/resolve/main",
+      "total_images_listed": 18082,
+      "images_downloaded_ok": 18082,
+      "images_failed": 0,
+      "failed_sample": [],
+      "total_image_bytes": 1917803598,
+      "json_sha256": {
+        "humanitarian/train.json": "57b24281bb4007372a391f0b6c900f35ceac87a799d2c908ed7eafcbd2e508f6",
+        "humanitarian/dev.json": "4dcf345f3798d70c7375ec975bd30520c0635496632e812adcea9910adce040c",
+        "humanitarian/test.json": "61864ecc4473a710a71735ad304212d2f48b20e23499be5cf35976933921d683",
+        "informative/train.json": "7fb901ade34edf6e673dc795773cb5255eca9f77a4b4d2a4af907c2163e98ba6",
+        "informative/dev.json": "a7ed9fc51c9c60eb47f621ac150170545e328c77949ded30f41cbceef416f2f7",
+        "informative/test.json": "d8925da5067754c1c4e29ef33a42816a3266b9573bcefc19469391c1fb719846",
+        "damage/train.json": "56d7fb70546b06211548ff20eedf45de9a1d6cc686750d8cb9c1c4e1a0a0b790",
+        "damage/dev.json": "210e41c7d9a24d61603a0294c15ddab730f194a0f56e51039cfa118f723b492c",
+        "damage/test.json": "acc32d6caa202528248f9cc61d7c945855495fbcb8eeb8b53bc04b5e6b884133"
+      }
+    }
+  }
+}

@@ -1,0 +1,178 @@
+{
+  "generated_at": "2026-12-24T15:03:10.959680+00:00",
+  "duration_seconds": 484.41,
+  "config": {
+    "task": "mediaeval2016_multimedia",
+    "fusion_type": "concat",
+    "text_backbone": "distilbert-base-uncased",
+    "image_backbone": "resnet50 (IMAGENET1K_V2)",
+    "device": "cpu",
+    "epochs": 3,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "modality_dropout": 0.15,
+    "seed": 42,
+    "label_names": [
+      "real",
+      "fake"
+    ],
+    "split_sizes": {
+      "train": 655,
+      "val": 259,
+      "test": 189
+    }
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.3183279848169713,
+      "val_macro_f1": 0.5091836734693878,
+      "val_accuracy": 0.6988416988416989
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.04759875760369357,
+      "val_macro_f1": 0.42345890410958903,
+      "val_accuracy": 0.6988416988416989
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.02550038733031778,
+      "val_macro_f1": 0.4405152412192976,
+      "val_accuracy": 0.6872586872586872
+    }
+  ],
+  "test_metrics": {
+    "accuracy": 0.5978835978835979,
+    "precision_macro": 0.5707731832640078,
+    "recall_macro": 0.5683160132262636,
+    "macro_f1": 0.5689075630252101,
+    "precision_weighted": 0.5919685983302327,
+    "recall_weighted": 0.5978835978835979,
+    "weighted_f1": 0.5943355119825708,
+    "label_names": [
+      "real",
+      "fake"
+    ],
+    "confusion_matrix": [
+      [
+        32,
+        41
+      ],
+      [
+        35,
+        81
+      ]
+    ],
+    "per_class": {
+      "real": {
+        "precision": 0.47761194029850745,
+        "recall": 0.4383561643835616,
+        "f1-score": 0.45714285714285713,
+        "support": 73.0
+      },
+      "fake": {
+        "precision": 0.6639344262295082,
+        "recall": 0.6982758620689655,
+        "f1-score": 0.680672268907563,
+        "support": 116.0
+      }
+    }
+  },
+  "calibration_metrics": {
+    "temperature": 1.981332540512085,
+    "ece_before": 0.17466602344361562,
+    "ece_after": 0.08864846462925904,
+    "auroc": 0.6359234766178555,
+    "brier_before": 0.26576048135757446,
+    "brier_after": 0.23641802370548248
+  },
+  "missing_modality_eval": {
+    "text_only_dropped_image": {
+      "accuracy": 0.5608465608465608,
+      "precision_macro": 0.5817031070195627,
+      "recall_macro": 0.5838450637694851,
+      "macro_f1": 0.5604035308953341,
+      "precision_weighted": 0.6106331549369524,
+      "recall_weighted": 0.5608465608465608,
+      "weighted_f1": 0.5635785788791253,
+      "label_names": [
+        "real",
+        "fake"
+      ],
+      "confusion_matrix": [
+        [
+          50,
+          23
+        ],
+        [
+          60,
+          56
+        ]
+      ],
+      "per_class": {
+        "real": {
+          "precision": 0.45454545454545453,
+          "recall": 0.684931506849315,
+          "f1-score": 0.546448087431694,
+          "support": 73.0
+        },
+        "fake": {
+          "precision": 0.7088607594936709,
+          "recall": 0.4827586206896552,
+          "f1-score": 0.5743589743589743,
+          "support": 116.0
+        }
+      }
+    },
+    "image_only_dropped_text": {
+      "accuracy": 0.6455026455026455,
+      "precision_macro": 0.6197147651006711,
+      "recall_macro": 0.5842583845063769,
+      "macro_f1": 0.5771247286692269,
+      "precision_weighted": 0.6298879656262206,
+      "recall_weighted": 0.6455026455026455,
+      "weighted_f1": 0.6158122342460295,
+      "label_names": [
+        "real",
+        "fake"
+      ],
+      "confusion_matrix": [
+        [
+          23,
+          50
+        ],
+        [
+          17,
+          99
+        ]
+      ],
+      "per_class": {
+        "real": {
+          "precision": 0.575,
+          "recall": 0.3150684931506849,
+          "f1-score": 0.40707964601769914,
+          "support": 73.0
+        },
+        "fake": {
+          "precision": 0.6644295302013423,
+          "recall": 0.853448275862069,
+          "f1-score": 0.7471698113207547,
+          "support": 116.0
+        }
+      }
+    }
+  },
+  "uncertainty_selective_eval": {
+    "mc_passes": 6,
+    "mean_entropy": 0.6505855321884155,
+    "mean_epistemic_std": 0.05794519558548927,
+    "outcome_distribution": {
+      "inconclusive": 167,
+      "suspicious": 17,
+      "consistent": 5
+    },
+    "coverage": 0.1164021164021164,
+    "selective_accuracy_on_decided": 0.8636363636363636
+  }
+}

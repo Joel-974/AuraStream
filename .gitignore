@@ -38,6 +38,7 @@ models/*.joblib
 models/*.pt
 models/*.bin
 models/transformer/
+models/authenticity/
 
 # Testing & Coverage
 .pytest_cache/

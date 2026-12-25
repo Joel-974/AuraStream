@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 # Load environment configuration
 load_dotenv()
 
+from authenticity.router import router as authenticity_router
 from classification.ingestion_adapter import router as classification_router
 from geospatial.api import router as geospatial_router, ws_manager
 from ingestion.api.routes import router
@@ -60,6 +61,7 @@ app.include_router(webhooks_router)
 app.include_router(geospatial_router)
 app.include_router(preprocessing_router)
 app.include_router(classification_router)
+app.include_router(authenticity_router)
 
 
 if __name__ == "__main__":

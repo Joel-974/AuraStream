@@ -1,0 +1,161 @@
+{
+  "generated_at": "2026-12-24T17:40:52.004103+00:00",
+  "duration_seconds": 4144.21,
+  "config": {
+    "task": "crisismmd_informative_multimodal",
+    "fusion_type": "cross_attention",
+    "text_backbone": "distilbert-base-uncased",
+    "image_backbone": "resnet50 (IMAGENET1K_V2)",
+    "device": "cpu",
+    "epochs": 2,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "modality_dropout": 0.15,
+    "seed": 42,
+    "label_names": [
+      "not_informative",
+      "informative"
+    ],
+    "split_sizes": {
+      "train": 14043,
+      "val": 1565,
+      "test": 2376
+    }
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.5385181415053869,
+      "val_macro_f1": 0.683765475485248,
+      "val_accuracy": 0.7194888178913738
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.44194665456144033,
+      "val_macro_f1": 0.6639793324606423,
+      "val_accuracy": 0.6830670926517571
+    }
+  ],
+  "test_metrics": {
+    "accuracy": 0.8261784511784511,
+    "precision_macro": 0.8266150210084033,
+    "recall_macro": 0.8249475518890195,
+    "macro_f1": 0.8254546851662417,
+    "precision_weighted": 0.8263836389985287,
+    "recall_weighted": 0.8261784511784511,
+    "weighted_f1": 0.8259561178282953,
+    "label_names": [
+      "not_informative",
+      "informative"
+    ],
+    "confusion_matrix": [
+      [
+        905,
+        230
+      ],
+      [
+        183,
+        1058
+      ]
+    ],
+    "per_class": {
+      "not_informative": {
+        "precision": 0.8318014705882353,
+        "recall": 0.7973568281938326,
+        "f1-score": 0.8142150247413406,
+        "support": 1135.0
+      },
+      "informative": {
+        "precision": 0.8214285714285714,
+        "recall": 0.8525382755842063,
+        "f1-score": 0.8366943455911428,
+        "support": 1241.0
+      }
+    }
+  },
+  "calibration_metrics": {
+    "temperature": 0.9181439876556396,
+    "ece_before": 0.036187066022394486,
+    "ece_after": 0.02672237534113605,
+    "auroc": 0.9112751901798676,
+    "brier_before": 0.1194714605808258,
+    "brier_after": 0.11874379217624664
+  },
+  "missing_modality_eval": {
+    "text_only_dropped_image": {
+      "accuracy": 0.7946127946127947,
+      "precision_macro": 0.8046029765120047,
+      "recall_macro": 0.7902522834008385,
+      "macro_f1": 0.7909144678948052,
+      "precision_weighted": 0.8025897459391601,
+      "recall_weighted": 0.7946127946127947,
+      "weighted_f1": 0.7921550458445106,
+      "label_names": [
+        "not_informative",
+        "informative"
+      ],
+      "confusion_matrix": [
+        [
+          786,
+          349
+        ],
+        [
+          139,
+          1102
+        ]
+      ],
+      "per_class": {
+        "not_informative": {
+          "precision": 0.8497297297297297,
+          "recall": 0.6925110132158591,
+          "f1-score": 0.7631067961165049,
+          "support": 1135.0
+        },
+        "informative": {
+          "precision": 0.7594762232942798,
+          "recall": 0.8879935535858179,
+          "f1-score": 0.8187221396731055,
+          "support": 1241.0
+        }
+      }
+    },
+    "image_only_dropped_text": {
+      "accuracy": 0.7664141414141414,
+      "precision_macro": 0.7659936121992246,
+      "recall_macro": 0.7663057715995698,
+      "macro_f1": 0.7661005422853248,
+      "precision_weighted": 0.766649143034242,
+      "recall_weighted": 0.7664141414141414,
+      "weighted_f1": 0.7664826285802048,
+      "label_names": [
+        "not_informative",
+        "informative"
+      ],
+      "confusion_matrix": [
+        [
+          867,
+          268
+        ],
+        [
+          287,
+          954
+        ]
+      ],
+      "per_class": {
+        "not_informative": {
+          "precision": 0.7512998266897747,
+          "recall": 0.7638766519823789,
+          "f1-score": 0.7575360419397117,
+          "support": 1135.0
+        },
+        "informative": {
+          "precision": 0.7806873977086743,
+          "recall": 0.7687348912167606,
+          "f1-score": 0.7746650426309378,
+          "support": 1241.0
+        }
+      }
+    }
+  },
+  "uncertainty_selective_eval": {}
+}
